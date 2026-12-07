@@ -7,6 +7,7 @@ import {
 } from "../types/multiCanvas";
 import {
   CanvasWorkspaceController,
+  PinnedCanvasUnavailableError,
   type CanvasWorkspaceApi,
 } from "./canvasWorkspaceController";
 import { normalizeEdgeDataPurpose } from "./purposeMigration";
@@ -197,6 +198,17 @@ describe("CanvasWorkspaceController.load", () => {
     const controller = new CanvasWorkspaceController(api);
     const opened = await controller.load(WS, "deleted-tab");
     expect(opened.id).toBe("main");
+  });
+
+  it("does not open another canvas when an explicit URL tab is unavailable", async () => {
+    const { api } = fakeApi(TWO_TABS);
+    const controller = new CanvasWorkspaceController(api);
+
+    await expect(
+      controller.load(WS, "deleted-tab", undefined, { requirePreferred: true }),
+    ).rejects.toBeInstanceOf(PinnedCanvasUnavailableError);
+    expect(api.getCanvas).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().activeCanvasId).toBeNull();
   });
 
   it("records each canvas's server version", async () => {

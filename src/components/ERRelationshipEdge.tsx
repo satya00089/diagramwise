@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
-import type { EdgeProps, ReactFlowState, Position } from "@xyflow/react";
+import type { EdgeProps, ReactFlowState } from "@xyflow/react";
 import {
   getBezierPath,
   getEdgeCenter,
   getSmoothStepPath,
   getStraightPath,
   useStore,
+  Position,
 } from "@xyflow/react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { EdgePathType } from "./CustomEdge";
@@ -125,6 +126,32 @@ const computeEdgeParams = (
     targetY,
   });
   return { edgePath, centerX, centerY };
+};
+
+const getRecursiveEdge = ({
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+}: {
+  sourceX: number;
+  sourceY: number;
+  targetX: number;
+  targetY: number;
+  sourcePosition: Position;
+}) => {
+  const right = sourcePosition === Position.Right;
+  const bendX = right
+    ? Math.max(sourceX, targetX) + 72
+    : Math.min(sourceX, targetX) - 72;
+  // Collapsed rows can share the same port position. Give the loop area anyway.
+  const spread = Math.abs(sourceY - targetY) < 8 ? 38 : 0;
+  return {
+    edgePath: `M ${sourceX} ${sourceY} C ${bendX} ${sourceY - spread}, ${bendX} ${targetY + spread}, ${targetX} ${targetY}`,
+    centerX: (sourceX + 6 * bendX + targetX) / 8,
+    centerY: (sourceY + targetY) / 2,
+  };
 };
 
 // Get marker definitions for different cardinalities
@@ -294,7 +321,7 @@ const ERRelationshipEdge: React.FC<EdgeProps> = (props) => {
 
   // Detect if there's a bi-directional connection
   const isBiDirectionEdge = useStore((s: ReactFlowState) => {
-    const edgeExists = s.edges.some(
+    const edgeExists = source !== target && s.edges.some(
       (e) => e.id !== id && e.source === target && e.target === source,
     );
     return edgeExists;
@@ -328,8 +355,8 @@ const ERRelationshipEdge: React.FC<EdgeProps> = (props) => {
     targetPosition,
     sourceHandleId,
     targetHandleId,
-    sourceNode,
-    targetNode,
+    sourceNode: source === target ? undefined : sourceNode,
+    targetNode: source === target ? undefined : targetNode,
     previousSourceSide: previousSourceSideRef.current,
   });
 
@@ -358,11 +385,12 @@ const ERRelationshipEdge: React.FC<EdgeProps> = (props) => {
     targetY: adaptiveGeometry.targetY,
     targetPosition: adaptiveGeometry.targetPosition,
   };
-  const { edgePath, centerX, centerY } = computeEdgeParams(
-    edgePathParams,
-    isBiDirectionEdge,
-    pathType,
-  );
+  const recursiveSide =
+    source === target && sourcePosition === targetPosition &&
+    (sourcePosition === Position.Right || sourcePosition === Position.Left);
+  const { edgePath, centerX, centerY } = recursiveSide
+    ? getRecursiveEdge(edgePathParams)
+    : computeEdgeParams(edgePathParams, isBiDirectionEdge, pathType);
 
   const onLabelDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();

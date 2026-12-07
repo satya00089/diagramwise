@@ -21,6 +21,7 @@ import type { NodeRenderConfig, TableColumn } from "../types/canvas";
 import {
   isContentSizedTableNode,
   isFieldAddressableERTable,
+  readTableUniqueConstraints,
 } from "../utils/erdNode";
 
 export type TableAttribute = {
@@ -170,6 +171,19 @@ const TableNode: React.FC<Props> = React.memo(
       }
       return [];
     }, [data.attributes]);
+
+    const uniqueConstraints = React.useMemo(() => {
+      if (!isERTable) return [];
+      const byId = new Map(attributes.map(({ id, name }) => [id, name]));
+      return readTableUniqueConstraints(data.uniqueConstraints).flatMap(
+        ({ columnIds, name }) => {
+          const names = columnIds.map((id) => byId.get(id));
+          return names.every((label) => typeof label === "string")
+            ? [{ key: JSON.stringify([name, columnIds]), name, columns: names.join(", ") }]
+            : [];
+        },
+      );
+    }, [attributes, data.uniqueConstraints, isERTable]);
 
     const reorderAttributes = useCallback(
       (sourceId: string, targetId: string, position: "before" | "after") => {
@@ -877,6 +891,17 @@ const TableNode: React.FC<Props> = React.memo(
                       );
                     })}
                   </div>
+                )}
+
+                {uniqueConstraints.length > 0 && (
+                  <ul aria-label="Composite unique constraints" className="space-y-1 border-t border-theme/10 px-3 py-2 text-xs text-muted">
+                    {uniqueConstraints.map((constraint) => (
+                      <li key={constraint.key} className="break-words">
+                        {constraint.name ? `${constraint.name}: ` : ""}
+                        <code>UNIQUE ({constraint.columns})</code>
+                      </li>
+                    ))}
+                  </ul>
                 )}
 
                 {/* Empty state */}

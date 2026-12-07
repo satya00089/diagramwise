@@ -1,11 +1,15 @@
 import {
+  maskSqlQuotedTokens,
   parseMermaidEdge,
+  readSqlTableBody,
   scanMermaidLine,
   splitSqlDefinitions,
+  splitSqlStatements,
 } from "./sourceScanning";
 import type { Edge, Node } from "@xyflow/react";
 import type { ExtensionImportResult, ExtensionKind } from "../types/extensions";
 import { COMPONENTS } from "../config/components";
+import type { TableUniqueConstraint } from "./erdNode";
 
 type TableAttribute = {
   id: string;
@@ -30,13 +34,15 @@ const makeFieldHandleId = (attributeId: string, side: "left" | "right") =>
 const getRelationshipHandle = (
   fieldIds: string[],
   side: "left" | "right",
-): string => (fieldIds[0] ? makeFieldHandleId(fieldIds[0], side) : side);
+  anchorIndex: number,
+): string => (fieldIds[anchorIndex] ? makeFieldHandleId(fieldIds[anchorIndex], side) : side);
 
 const getFieldRelationshipData = (
   fieldIds: string[],
   prefix: "source" | "target",
+  anchorIndex: number,
 ): Record<string, unknown> => {
-  const fieldId = fieldIds[0];
+  const fieldId = fieldIds[anchorIndex];
   return fieldId
     ? {
         [`${prefix}FieldId`]: fieldId,
@@ -47,8 +53,7 @@ const getFieldRelationshipData = (
 
 const normalizeColumnList = (value?: string): string[] =>
   value
-    ? value
-        .split(",")
+    ? splitSqlDefinitions(value)
         .map((column) => normalizeSqlIdentifier(column))
         .filter(Boolean)
     : [];
@@ -90,24 +95,39 @@ const normalizeSqlIdentifier = (value: string): string =>
 
 const sqlIdentifierPart = '"(?:[^"]|"")+"|`[^`]+`|\\[[^\\]]+\\]|[\\w$#-]+';
 const sqlIdentifier = String.raw`(?:${sqlIdentifierPart})(?:\s*\.\s*(?:${sqlIdentifierPart}))*`;
-const sqlReferenceClause = String.raw`references\s+(${sqlIdentifier})\s*(?:\(([^)]+)\))?`;
+const sqlColumnList = String.raw`(?:${sqlIdentifierPart})(?:\s*,\s*(?:${sqlIdentifierPart}))*`;
+const sqlColumnsClause = String.raw`\(\s*(${sqlColumnList})\s*\)`;
+const sqlReferenceClause = String.raw`references\s+(${sqlIdentifier})\s*(?:${sqlColumnsClause})?`;
 const createTablePattern = new RegExp(
-  String.raw`create\s+table\s+(?:if\s+not\s+exists\s+)?(${sqlIdentifier})\s*\(([^;]*)\)\s*(?:[^;]*)?;?`,
-  "gis",
+  String.raw`^create\s+table\s+(?:if\s+not\s+exists\s+)?(${sqlIdentifier})\s*\(`,
+  "i",
 );
-const tablePrimaryKeyPattern = /primary\s+key\s*\(([^)]+)\)/i;
+const constraintPrefix = String.raw`(?:constraint\s+(?:${sqlIdentifierPart})\s+)?`;
+const tablePrimaryKeyPattern = new RegExp(
+  String.raw`^${constraintPrefix}primary\s+key\s*${sqlColumnsClause}`,
+  "i",
+);
+const tableUniquePattern = new RegExp(
+  String.raw`^(?:constraint\s+(${sqlIdentifier})\s+)?unique\s*${sqlColumnsClause}`,
+  "i",
+);
 const foreignKeyPattern = new RegExp(
-  String.raw`foreign\s+key\s*\(([^)]+)\)\s*${sqlReferenceClause}`,
+  String.raw`^${constraintPrefix}foreign\s+key\s*${sqlColumnsClause}\s*${sqlReferenceClause}`,
   "i",
 );
 const columnPattern = new RegExp(
   String.raw`^(${sqlIdentifierPart})\s+([\w]+(?:\s*\([^)]*\))?)`,
   "i",
 );
-const inlineReferencePattern = new RegExp(sqlReferenceClause, "i");
+const inlineReferencePattern = new RegExp(`^${sqlReferenceClause}`, "i");
+const alterTablePrefix = String.raw`^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${sqlIdentifier})\s+add\s+${constraintPrefix}`;
+const deferredPrimaryKeyPattern = new RegExp(
+  String.raw`${alterTablePrefix}primary\s+key\s*${sqlColumnsClause}`,
+  "i",
+);
 const deferredForeignKeyPattern = new RegExp(
-  String.raw`alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${sqlIdentifier})\s+add\s+(?:constraint\s+(?:${sqlIdentifierPart})\s+)?foreign\s+key\s*\(([^)]+)\)\s*${sqlReferenceClause}`,
-  "gis",
+  String.raw`${alterTablePrefix}foreign\s+key\s*${sqlColumnsClause}\s*${sqlReferenceClause}`,
+  "i",
 );
 
 const resolveLocalComponent = (key: string, label: string) => {
@@ -261,6 +281,7 @@ const parseTableBody = (
   const primaryColumns = new Set<string>();
   const foreignKeyColumns = new Set<string>();
   const uniqueColumns = new Set<string>();
+  const compositeUnique: { name?: string; columnNames: string[] }[] = [];
   const inlineForeignKeys: Array<{
     columns: string[];
     parentColumns: string[];
@@ -268,22 +289,25 @@ const parseTableBody = (
   }> = [];
 
   const parseDefinition = (rawLine: string) => {
-    const line = rawLine.trim().replaceAll(/[\r\n]+/g, " ");
+    const line = rawLine.trim();
     if (!line) return;
     const tablePrimaryKey = tablePrimaryKeyPattern.exec(line);
     if (tablePrimaryKey) {
-      tablePrimaryKey[1]
-        .split(",")
-        .forEach((column) =>
-          primaryColumns.add(normalizeSqlIdentifier(column)),
-        );
+      normalizeColumnList(tablePrimaryKey[1]).forEach((column) =>
+        primaryColumns.add(column),
+      );
       return;
     }
-    const tableUnique = /\bunique\s*\(([^)]+)\)/i.exec(line);
+    const tableUnique = tableUniquePattern.exec(line);
     if (tableUnique) {
-      normalizeColumnList(tableUnique[1]).forEach((column) =>
-        uniqueColumns.add(column),
-      );
+      const columnNames = normalizeColumnList(tableUnique[2]);
+      if (columnNames.length === 1) uniqueColumns.add(columnNames[0]);
+      else if (columnNames.length > 1) {
+        compositeUnique.push({
+          name: tableUnique[1] ? normalizeSqlIdentifier(tableUnique[1]) : undefined,
+          columnNames,
+        });
+      }
       return;
     }
     const foreignKey = foreignKeyPattern.exec(line);
@@ -306,19 +330,25 @@ const parseTableBody = (
       return;
     }
     const name = normalizeSqlIdentifier(column[1]);
+    const options = line.slice(column[0].length);
+    const keywords = maskSqlQuotedTokens(options);
+    const isPrimaryKey = /\bprimary\s+key\b/i.test(keywords);
+    const isUnique = /\bunique\b/i.test(keywords);
     attributes.push({
       id: `${tableName}-${name}`,
       name,
       type: column[2].toUpperCase(),
-      isPrimaryKey: /primary\s+key/i.test(line),
-      isUnique: /\bunique\b/i.test(line),
-      isNullable: !/not\s+null/i.test(line),
+      isPrimaryKey,
+      isUnique,
+      isNullable: !/\bnot\s+null\b/i.test(keywords),
     });
-    if (/primary\s+key/i.test(line)) {
-      primaryColumns.add(name);
-    }
-    if (/\bunique\b/i.test(line)) uniqueColumns.add(name);
-    const inlineReference = inlineReferencePattern.exec(line);
+    if (isPrimaryKey) primaryColumns.add(name);
+    if (isUnique) uniqueColumns.add(name);
+    const referenceStart = keywords.search(/\breferences\s+/i);
+    const inlineReference =
+      referenceStart < 0
+        ? null
+        : inlineReferencePattern.exec(options.slice(referenceStart));
     if (inlineReference) {
       foreignKeyColumns.add(name);
       inlineForeignKeys.push({
@@ -340,7 +370,20 @@ const parseTableBody = (
     if (uniqueColumns.has(attribute.name)) attribute.isUnique = true;
   });
 
-  return { attributes, inlineForeignKeys };
+  const idsByName = new Map(attributes.map((attribute) => [attribute.name, attribute.id]));
+  const uniqueConstraints: TableUniqueConstraint[] = [];
+  for (const { name, columnNames } of compositeUnique) {
+    const columnIds = columnNames.map((column) => idsByName.get(column));
+    if (
+      new Set(columnIds).size === columnIds.length &&
+      columnIds.every((id) => id !== undefined)
+    ) {
+      uniqueConstraints.push({ columnIds, ...(name ? { name } : {}) });
+    } else {
+      warnings.push(`Skipped a unique constraint with invalid columns in ${tableName}.`);
+    }
+  }
+  return { attributes, inlineForeignKeys, uniqueConstraints, primaryColumns: [...primaryColumns] };
 };
 
 const parseDatabaseSchema = (source: string): ExtensionImportResult => {
@@ -350,19 +393,27 @@ const parseDatabaseSchema = (source: string): ExtensionImportResult => {
   const tableIds = new Map<string, string>();
   const relationships: SchemaRelationship[] = [];
   const attributesByTableId = new Map<string, TableAttribute[]>();
-  const tableBlocks = source.matchAll(createTablePattern);
+  const primaryColumnsByTableId = new Map<string, string[]>();
+  const statements = splitSqlStatements(source).map((statement) => statement.trim());
 
-  for (const [index, match] of Array.from(tableBlocks).entries()) {
+  for (const statement of statements) {
+    const match = createTablePattern.exec(statement);
+    if (!match) continue;
     const tableName = match[1];
-    const body = match[2];
-    const { attributes, inlineForeignKeys } = parseTableBody(
+    const body = readSqlTableBody(statement, match[0].length - 1);
+    if (body === undefined) {
+      warnings.push(`Skipped ${tableName}: its table definition is incomplete.`);
+      continue;
+    }
+    const { attributes, inlineForeignKeys, uniqueConstraints, primaryColumns } = parseTableBody(
       tableName,
       body,
       warnings,
     );
-    const id = makeId("table", tableName, index);
+    const id = makeId("table", tableName, nodes.length);
     tableIds.set(normalizeSqlIdentifier(tableName), id);
     attributesByTableId.set(id, attributes);
+    primaryColumnsByTableId.set(id, primaryColumns);
     nodes.push({
       id,
       type: "tableNode",
@@ -371,6 +422,7 @@ const parseDatabaseSchema = (source: string): ExtensionImportResult => {
         label: tableName,
         componentName: tableName,
         attributes,
+        ...(uniqueConstraints.length ? { uniqueConstraints } : {}),
         nodeType: "entity",
         componentId: "entity",
         renderConfig: entityRenderConfig,
@@ -388,12 +440,26 @@ const parseDatabaseSchema = (source: string): ExtensionImportResult => {
     });
   }
 
-  // pgAdmin exports relationships separately, after all CREATE TABLE blocks:
-  // ALTER TABLE IF EXISTS public.orders ADD CONSTRAINT ... FOREIGN KEY (...)
-  // REFERENCES public.users (...). Parse those constraints in a second pass so
-  // forward references and schema-qualified names both resolve correctly.
-  const deferredForeignKeys = source.matchAll(deferredForeignKeyPattern);
-  for (const foreignKey of deferredForeignKeys) {
+  // Dumps may declare primary keys separately, even after the foreign keys that use them.
+  for (const statement of statements) {
+    const primaryKey = deferredPrimaryKeyPattern.exec(statement);
+    if (!primaryKey) continue;
+    const tableId = tableIds.get(normalizeSqlIdentifier(primaryKey[1]));
+    const attributes = tableId ? attributesByTableId.get(tableId) : undefined;
+    if (!tableId || !attributes) continue;
+    const columns = normalizeColumnList(primaryKey[2]);
+    primaryColumnsByTableId.set(tableId, columns);
+    for (const attribute of attributes) {
+      if (columns.includes(attribute.name)) {
+        attribute.isPrimaryKey = true;
+        attribute.isNullable = false;
+      }
+    }
+  }
+
+  for (const statement of statements) {
+    const foreignKey = deferredForeignKeyPattern.exec(statement);
+    if (!foreignKey) continue;
     const childTable = foreignKey[1];
     const parentTable = foreignKey[3];
     const childId = tableIds.get(normalizeSqlIdentifier(childTable));
@@ -432,7 +498,11 @@ const parseDatabaseSchema = (source: string): ExtensionImportResult => {
     fallbackToPrimary: boolean,
   ): TableAttribute[] => {
     const attributes = attributesByTableId.get(tableId) ?? [];
-    const matches = columns.flatMap((column) => {
+    const referencedColumns =
+      fallbackToPrimary && columns.length === 0
+        ? (primaryColumnsByTableId.get(tableId) ?? [])
+        : columns;
+    const matches = referencedColumns.flatMap((column) => {
       const attribute = attributes.find(
         (candidate) => normalizeSqlIdentifier(candidate.name) === column,
       );
@@ -440,12 +510,8 @@ const parseDatabaseSchema = (source: string): ExtensionImportResult => {
     });
     if (matches.length > 0 || !fallbackToPrimary) return matches;
 
-    const primaryAttributes = attributes.filter(
-      (attribute) => attribute.isPrimaryKey,
-    );
-    return (
-      primaryAttributes.length > 0 ? primaryAttributes : attributes
-    ).slice(0, 1);
+    const primaryAttribute = attributes.find((attribute) => attribute.isPrimaryKey);
+    return primaryAttribute ? [primaryAttribute] : attributes.slice(0, 1);
   };
 
   relationships.forEach((relationship) => {
@@ -472,25 +538,30 @@ const parseDatabaseSchema = (source: string): ExtensionImportResult => {
     const sourceFieldIds = sourceAttributes.map((attribute) => attribute.id);
     const targetFieldIds = targetAttributes.map((attribute) => attribute.id);
     const relationshipLabel = relationship.childColumns.join(", ");
+    const recursive = parentId === relationship.childId;
+    const anchorIndex = recursive
+      ? Math.max(0, sourceFieldIds.findIndex((id, index) => targetFieldIds[index] && id !== targetFieldIds[index]))
+      : 0;
 
     edges.push({
       id: `schema-edge-${edges.length}`,
       source: parentId,
-      sourceHandle: getRelationshipHandle(sourceFieldIds, "right"),
+      sourceHandle: getRelationshipHandle(sourceFieldIds, "right", anchorIndex),
       target: relationship.childId,
-      targetHandle: getRelationshipHandle(targetFieldIds, "left"),
+      targetHandle: getRelationshipHandle(targetFieldIds, recursive ? "right" : "left", anchorIndex),
       type: "erRelationship",
       label: relationshipLabel,
       data: {
         extensionSource: "database-schema",
         label: relationshipLabel,
         hasLabel: true,
-        cardinality: "one-to-many",
+        cardinality: recursive ? "recursive-one-to-many" : "one-to-many",
         pathType: "step",
-        ...getFieldRelationshipData(sourceFieldIds, "source"),
-        ...getFieldRelationshipData(targetFieldIds, "target"),
+        ...getFieldRelationshipData(sourceFieldIds, "source", anchorIndex),
+        ...getFieldRelationshipData(targetFieldIds, "target", anchorIndex),
       },
     });
+    if (recursive) return;
     childIdsByParent.set(parentId, [
       ...(childIdsByParent.get(parentId) ?? []),
       relationship.childId,

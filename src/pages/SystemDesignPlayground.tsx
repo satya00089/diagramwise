@@ -62,6 +62,7 @@ import type { CanvasContext, UserIntent } from "../types/chatBot";
 import { useTheme } from "../hooks/useTheme";
 import { useUndoRedo } from "../hooks/useUndoRedo";
 import { useCanvasWorkspace } from "../hooks/useCanvasWorkspace";
+import { PinnedCanvasUnavailableError } from "../utils/canvasWorkspaceController";
 import { useCanvasBackground } from "../hooks/useCanvasBackground";
 import { canvasRoomId } from "../utils/canvasRoom";
 import {
@@ -173,6 +174,7 @@ import DataModelNode from "../components/DataModelNode";
 import {
   isContentSizedTableNode,
   isFieldAddressableERTable,
+  readTableUniqueConstraints,
 } from "../utils/erdNode";
 import GroupNode from "../components/GroupNode";
 import FreeformNode from "../components/FreeformNode";
@@ -324,21 +326,26 @@ const edgeReferencesField = (
   const data = (edge.data ?? {}) as {
     sourceFieldId?: unknown;
     targetFieldId?: unknown;
+    sourceFieldIds?: unknown;
+    targetFieldIds?: unknown;
   };
   const sourceMatches =
     edge.source === nodeId &&
     ((typeof edge.sourceHandle === "string" &&
       edge.sourceHandle.startsWith(fieldHandlePrefix)) ||
-      data.sourceFieldId === fieldId);
+      data.sourceFieldId === fieldId ||
+      (Array.isArray(data.sourceFieldIds) && data.sourceFieldIds.includes(fieldId)));
   const targetMatches =
     edge.target === nodeId &&
     ((typeof edge.targetHandle === "string" &&
       edge.targetHandle.startsWith(fieldHandlePrefix)) ||
-      data.targetFieldId === fieldId);
+      data.targetFieldId === fieldId ||
+      (Array.isArray(data.targetFieldIds) && data.targetFieldIds.includes(fieldId)));
   return sourceMatches || targetMatches;
 };
 
 type DiagramAccessState =
+  | "canvas-unavailable"
   | "loading"
   | "requires-auth"
   | "forbidden"
@@ -805,6 +812,7 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
   // Get diagramId from query parameters
   const searchParams = new URLSearchParams(globalThis.location.search);
   const diagramIdFromUrl = searchParams.get("diagramId");
+  const canvasIdFromUrl = searchParams.get("canvasId");
   const remixIdFromUrl = searchParams.get("remix");
   const requestedTab = searchParams.get("tab");
 
@@ -1166,16 +1174,33 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
   // Open the canvas workspace for a design that was loaded directly (for example from a ?diagramId= link).
   // Without this, an existing design shows the "save first" state. A failure keeps the design usable.
   const openCanvasWorkspaceFor = useCallback(
-    async (designId: string, bootstrap?: CanvasWorkspaceBootstrapResponse) => {
+    async (
+      designId: string,
+      bootstrap?: CanvasWorkspaceBootstrapResponse,
+      pinnedCanvasId?: string | null,
+    ) => {
       try {
         const detail = await canvasWorkspace.load(
           designId,
-          localStorage.getItem(`last-canvas-${designId}`),
+          pinnedCanvasId ?? localStorage.getItem(`last-canvas-${designId}`),
           bootstrap,
+          { requirePreferred: pinnedCanvasId != null },
         );
         applyCanvasContent(detail);
       } catch (canvasError) {
         console.warn("Canvas tabs unavailable for this design", canvasError);
+        if (pinnedCanvasId != null) {
+          canvasWorkspace.reset();
+          setCurrentDiagramId(null);
+          setCurrentDiagram(null);
+          setDiagramAccessState(
+            canvasError instanceof PinnedCanvasUnavailableError ||
+              getApiErrorStatus(canvasError) === 404
+              ? "canvas-unavailable"
+              : "error",
+          );
+          return;
+        }
         canvasWorkspace.markUnavailable(
           "Canvases are unavailable right now. Try again later.",
         );
@@ -1553,12 +1578,16 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
           setCanvasState({ nodes: restoredNodes, edges: loadedEdges });
           setDiagramAccessState(null);
           if (isAuthenticated && loadCanvases) {
-            void openCanvasWorkspaceFor(diagram.id, bootstrap);
+            void openCanvasWorkspaceFor(diagram.id, bootstrap, canvasIdFromUrl);
           }
         };
 
         try {
           if (loadMode === "public") {
+            if (canvasIdFromUrl !== null) {
+              setDiagramAccessState("requires-auth");
+              return;
+            }
             applyDiagram(await apiService.getPublicDiagram(diagramIdFromUrl));
             return;
           }
@@ -1577,9 +1606,14 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
               },
             };
             applyDiagram(design, false);
-            await openCanvasWorkspaceFor(diagramIdFromUrl, workspace);
+            await openCanvasWorkspaceFor(
+              diagramIdFromUrl,
+              workspace,
+              canvasIdFromUrl,
+            );
           } catch (privateError) {
             if (cancelled) return;
+            if (canvasIdFromUrl !== null) throw privateError;
             // Keep older API deployments and legacy responses usable during rollout.
             try {
               applyDiagram(await apiService.getDiagram(diagramIdFromUrl));
@@ -1612,6 +1646,8 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
           const status = getApiErrorStatus(err);
           if (!isAuthenticated && [401, 403, 404].includes(status ?? 0)) {
             setDiagramAccessState("requires-auth");
+          } else if (status === 403) {
+            setDiagramAccessState("forbidden");
           } else if (status === 404) {
             setDiagramAccessState("not-found");
           } else {
@@ -1820,6 +1856,7 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     diagramIdFromUrl,
+    canvasIdFromUrl,
     isAuthenticated,
     authLoading,
     idFromUrl,
@@ -3342,6 +3379,13 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
                 attributes: currentAttrs.filter(
                   (attr) => attr.id !== evt.detail.attributeId,
                 ),
+                ...(data.uniqueConstraints === undefined
+                  ? {}
+                  : {
+                      uniqueConstraints: readTableUniqueConstraints(data.uniqueConstraints).filter(
+                        (constraint) => !constraint.columnIds.includes(evt.detail.attributeId),
+                      ),
+                    }),
               },
             };
           }
@@ -5994,6 +6038,7 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
                   </div>
                 )}
                 {(diagramAccessState === "not-found" ||
+                  diagramAccessState === "canvas-unavailable" ||
                   diagramAccessState === "error") && (
                   <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10 text-2xl">
                     !
@@ -6011,6 +6056,8 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
                     "This design belongs to another account"}
                   {diagramAccessState === "not-found" &&
                     "This design is no longer available"}
+                  {diagramAccessState === "canvas-unavailable" &&
+                    "This canvas is no longer available"}
                   {diagramAccessState === "error" &&
                     "We couldn’t load this design"}
                 </h2>
@@ -6026,6 +6073,8 @@ const SystemDesignPlayground: React.FC<SystemDesignPlaygroundProps> = () => {
                     "The signed-in account does not have access to this design. Sign in with the account that owns it or use a public Diagramwise link."}
                   {diagramAccessState === "not-found" &&
                     "The link may be expired, deleted, or no longer shared with you."}
+                  {diagramAccessState === "canvas-unavailable" &&
+                    "The tab selected by this link may have been deleted. No other tab was opened."}
                   {diagramAccessState === "error" &&
                     "The diagram service could not load this link. Please try again."}
                 </p>

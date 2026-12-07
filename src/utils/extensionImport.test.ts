@@ -7,14 +7,17 @@ describe("database schema extension import", () => {
       "database-schema",
       `CREATE TABLE users (
         id UUID PRIMARY KEY,
-        email VARCHAR(255) NOT NULL UNIQUE
+        email VARCHAR(255) NOT NULL UNIQUE DEFAULT $sample$a;--b,/*c$sample$,
+        caption TEXT DEFAULT $$PRIMARY KEY (caption); UNIQUE; NOT NULL$$
       );
 
       CREATE TABLE orders (
         id UUID PRIMARY KEY,
         user_id UUID NOT NULL REFERENCES users(id),
         created_at TIMESTAMP NOT NULL,
-        UNIQUE (user_id, created_at)
+        -- Preserve the scoped uniqueness; it is not two individual flags.
+        /* Table constraint; /* nested export note; */ applies to both columns. */
+        CONSTRAINT order_per_timestamp UNIQUE (user_id, created_at)
       );`,
     );
 
@@ -60,13 +63,90 @@ describe("database schema extension import", () => {
       ]),
     );
     expect(email).toMatchObject({ isUnique: true, isNullable: false });
-    expect(userId).toMatchObject({ isForeignKey: true, isNullable: false });
-    expect(orders?.data.attributes).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: "user_id", isUnique: true }),
-        expect.objectContaining({ name: "created_at", isUnique: true }),
-      ]),
+    expect(users?.data.attributes).toContainEqual(
+      expect.objectContaining({
+        name: "caption", isPrimaryKey: false, isUnique: false, isNullable: true,
+      }),
     );
+    expect(userId).toMatchObject({ isForeignKey: true, isNullable: false });
+    expect(orders?.data.attributes).toEqual([
+        expect.objectContaining({ name: "id", isPrimaryKey: true }),
+        expect.objectContaining({ name: "user_id", isUnique: false }),
+        expect.objectContaining({ name: "created_at", isUnique: false }),
+    ]);
+    expect(orders?.data.uniqueConstraints).toEqual([
+      { name: "order_per_timestamp", columnIds: ["orders-user_id", "orders-created_at"] },
+    ]);
+  });
+
+  it("uses a same-side recursive edge for a self-referencing foreign key", () => {
+    const result = parseExtensionSource(
+      "database-schema",
+      `CREATE TABLE employees (
+        id UUID, tenant_id UUID, manager_id UUID,
+        FOREIGN KEY (tenant_id, manager_id) REFERENCES employees
+      );
+      ALTER TABLE ONLY employees ADD CONSTRAINT employee_pk PRIMARY KEY (tenant_id, id);`,
+    );
+    expect(result.nodes[0]?.data.attributes).toContainEqual(
+      expect.objectContaining({ name: "id", isPrimaryKey: true, isNullable: false }),
+    );
+    expect(result.edges).toEqual([
+      expect.objectContaining({
+        sourceHandle: "field:employees-id:right",
+        targetHandle: "field:employees-manager_id:right",
+        data: expect.objectContaining({
+          cardinality: "recursive-one-to-many",
+          sourceFieldId: "employees-id",
+          sourceFieldIds: ["employees-tenant_id", "employees-id"],
+          targetFieldId: "employees-manager_id",
+          targetFieldIds: ["employees-tenant_id", "employees-manager_id"],
+        }),
+      }),
+    ]);
+  });
+
+  it("keeps escaped strings and quoted constraint names out of key parsing", () => {
+    const result = parseExtensionSource(
+      "database-schema",
+      String.raw`CREATE TABLE parent (
+        tenant_id UUID,
+        "parent)id" UUID,
+        slug TEXT CONSTRAINT "primary key" UNIQUE DEFAULT E'it\'s fine; -- not a comment'
+      );
+      CREATE TABLE child (tenant_id UUID, parent_id UUID);
+      ALTER TABLE parent ADD CONSTRAINT parent_key PRIMARY KEY (tenant_id, "parent)id");
+      ALTER TABLE child ADD FOREIGN KEY (tenant_id, parent_id) REFERENCES parent;`,
+    );
+    expect(result.nodes).toHaveLength(2);
+    const parent = result.nodes.find((node) => node.data.componentName === "parent");
+    expect(parent?.data.attributes).toContainEqual(
+      expect.objectContaining({ name: "slug", isUnique: true, isPrimaryKey: false }),
+    );
+    expect(result.edges).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sourceFieldIds: ["parent-tenant_id", "parent-parent)id"],
+          targetFieldIds: ["child-tenant_id", "child-parent_id"],
+        }),
+      }),
+    ]);
+  });
+
+  it("keeps SQL Server batch separators out of imported definitions", () => {
+    const result = parseExtensionSource(
+      "database-schema",
+      `SET ANSI_NULLS ON
+      GO
+      CREATE TABLE [dbo].[users] (id INT PRIMARY KEY)
+      GO
+      CREATE TABLE [dbo].[links] (
+        id INT PRIMARY KEY, user_id INT REFERENCES [dbo].[users](id)
+      )
+      GO`,
+    );
+    expect(result.nodes).toHaveLength(2);
+    expect(result.edges).toHaveLength(1);
   });
 
   it("recognizes pgAdmin ALTER TABLE foreign keys", () => {
