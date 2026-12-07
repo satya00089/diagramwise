@@ -716,7 +716,7 @@ const MyDesigns: React.FC = () => {
               <h1 className="text-4xl md:text-5xl font-bold mb-4">
                 My Designs
               </h1>
-              <p className="text-muted text-lg max-w-2xl mx-auto">
+              <p className="text-muted text-lg max-w-2xl">
                 View and manage your saved projects and diagrams shared with you
               </p>
             </div>
