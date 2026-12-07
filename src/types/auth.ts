@@ -96,7 +96,7 @@ export interface SavedDiagramSummary {
   edgeCount: number;
   isOwner: boolean;
   permission: "owner" | "edit" | "read";
-  owner: DiagramOwner;
+  owner: DiagramOwner | null;
 }
 
 export interface SavedDiagramPage {

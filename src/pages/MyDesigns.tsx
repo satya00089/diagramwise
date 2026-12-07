@@ -19,6 +19,7 @@ import Seo from "../components/SEO";
 import { ToastContainer } from "../components/Toast";
 import { apiService } from "../services/api";
 import type { SavedDiagramSummary } from "../types/auth";
+import { matchesDesignSearch } from "./designSearch";
 import {
   MdContentCopy,
   MdDeleteOutline,
@@ -578,14 +579,7 @@ const MyDesigns: React.FC = () => {
           !members.some((diagram) => !diagram.isOwner)
         )
           return false;
-        return members.some(
-          (diagram) =>
-            diagram.title.toLowerCase().includes(searchLower) ||
-            diagram.description?.toLowerCase().includes(searchLower) ||
-            diagram.owner.name.toLowerCase().includes(searchLower) ||
-            diagram.owner.email.toLowerCase().includes(searchLower) ||
-            false,
-        );
+        return members.some((diagram) => matchesDesignSearch(diagram, searchLower));
       })
       .sort((a, b) => {
         const first = a.primary;
@@ -895,9 +889,9 @@ const MyDesigns: React.FC = () => {
                                         />
                                         <div className="my-designs-sharing-avatar">
                                           <UserAvatar
-                                            userId={diagram.owner.id}
-                                            picture={diagram.owner.pictureUrl}
-                                            avatarKey={diagram.owner.avatarKey}
+                                            userId={diagram.owner?.id || diagram.userId}
+                                            picture={diagram.owner?.pictureUrl}
+                                            avatarKey={diagram.owner?.avatarKey}
                                             size={32}
                                             className="h-full w-full object-cover"
                                           />
@@ -907,7 +901,7 @@ const MyDesigns: React.FC = () => {
                                             Shared by
                                           </span>
                                           <span className="my-designs-sharing-name">
-                                            {diagram.owner.name}
+                                            {diagram.owner?.name || "Unknown owner"}
                                           </span>
                                         </div>
                                       </div>

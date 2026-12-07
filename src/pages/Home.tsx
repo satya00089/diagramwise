@@ -1255,11 +1255,11 @@ const Home: React.FC = () => {
                                     {/* Avatar */}
                                     <div className="relative flex-shrink-0">
                                       <UserAvatar
-                                        userId={diagram.owner.id}
-                                        picture={diagram.owner.pictureUrl}
-                                        avatarKey={diagram.owner.avatarKey}
+                                        userId={diagram.owner?.id || diagram.userId}
+                                        picture={diagram.owner?.pictureUrl}
+                                        avatarKey={diagram.owner?.avatarKey}
                                         size={20}
-                                        alt={diagram.owner.name}
+                                        alt={diagram.owner?.name || "Unknown owner"}
                                         className="w-5 h-5 rounded-full object-cover ring-1 ring-purple-300 dark:ring-purple-600"
                                       />
                                       {/* Online indicator */}
@@ -1284,7 +1284,7 @@ const Home: React.FC = () => {
                                         />
                                       </svg>
                                       <span className="text-xs font-bold text-purple-800 dark:text-purple-300">
-                                        {diagram.owner.name}
+                                        {diagram.owner?.name || "Unknown owner"}
                                       </span>
                                     </div>
                                   </div>
