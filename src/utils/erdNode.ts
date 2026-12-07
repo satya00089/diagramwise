@@ -7,6 +7,33 @@ type ERTableNodeData = {
   };
 };
 
+export type TableUniqueConstraint = {
+  name?: string;
+  columnIds: string[];
+};
+
+export const readTableUniqueConstraints = (
+  value: unknown,
+): TableUniqueConstraint[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== "object" || !("columnIds" in entry)) {
+      return [];
+    }
+    const ids: unknown = entry.columnIds;
+    if (
+      !Array.isArray(ids) ||
+      ids.length < 2 ||
+      !ids.every((id): id is string => typeof id === "string" && id.length > 0) ||
+      new Set(ids).size !== ids.length
+    ) {
+      return [];
+    }
+    const name = "name" in entry && typeof entry.name === "string" ? entry.name : undefined;
+    return [{ name, columnIds: ids }];
+  });
+};
+
 const ER_TABLE_IDENTIFIERS = new Set([
   "entity",
   "weak-entity",

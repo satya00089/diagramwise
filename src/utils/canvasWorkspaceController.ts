@@ -120,6 +120,13 @@ const CONFLICT_MESSAGE =
 const CONFLICT_RECOVERY_LIMIT = 3;
 const CONFLICT_READ_DELAYS = [0, 100, 250];
 
+export class PinnedCanvasUnavailableError extends Error {
+  constructor() {
+    super("The canvas selected by this link is no longer available.");
+    this.name = "PinnedCanvasUnavailableError";
+  }
+}
+
 /**
  * Owns the multi-canvas state for one workspace: which tab is active, the version
  * each canvas was last saved at, and whether the active canvas has unsaved edits.
@@ -187,12 +194,13 @@ export class CanvasWorkspaceController {
 
   /**
    * Load a workspace and open one canvas. Prefers `preferredCanvasId`, then the
-   * primary canvas, then the first tab.
+   * primary canvas, then the first tab. Explicit links can require their tab.
    */
   async load(
     workspaceId: string,
     preferredCanvasId?: string | null,
     bootstrap?: CanvasListResponse,
+    { requirePreferred = false }: { requirePreferred?: boolean } = {},
   ): Promise<CanvasDetail> {
     const list = bootstrap ?? (await this.api.listCanvases(workspaceId));
     if (list.workspaceId !== workspaceId) {
@@ -200,9 +208,13 @@ export class CanvasWorkspaceController {
         "Canvas workspace response does not match the requested design",
       );
     }
+    const preferred = list.canvases.find((c) => c.id === preferredCanvasId);
+    if (requirePreferred && !preferred) {
+      throw new PinnedCanvasUnavailableError();
+    }
     this.acceptList(workspaceId, list);
     const target =
-      list.canvases.find((c) => c.id === preferredCanvasId) ??
+      preferred ??
       list.canvases.find((c) => c.id === list.primaryCanvasId) ??
       list.canvases[0];
     if (!target) {
