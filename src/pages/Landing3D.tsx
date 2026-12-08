@@ -775,11 +775,11 @@ export default function Landing3D() {
                     {skillCopyStatus === "copied" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <span className="systema-skill-status" role="status">
+                <output className="systema-skill-status">
                   {skillCopyStatus === "copied" && "Install command copied."}
                   {skillCopyStatus === "error" &&
                     "Copy unavailable. Select and copy the command above."}
-                </span>
+                </output>
                 <p>
                   The skill and MCP connection are separate. After installing,
                   follow the{" "}
