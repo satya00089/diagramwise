@@ -5,6 +5,7 @@ import {
   HiArrowUpRight,
   HiBars2,
   HiCheck,
+  HiClipboard,
   HiMoon,
   HiPause,
   HiPlay,
@@ -42,6 +43,8 @@ const phaseInsights = [
   "Cache popular links. Now consider expiry, invalidation, and cache misses.",
 ] as const;
 const examplePath = "/problems/url-shortener-like-bit-ly/";
+const skillInstallCommand =
+  "npx skills add satya00089/diagramwise-agent-skills --skill diagramwise";
 const landingPatternSizes = [
   { size1: 18, size2: 23 },
   { size1: 27, size2: 32 },
@@ -65,12 +68,24 @@ export default function Landing3D() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showAiConnectionGuide, setShowAiConnectionGuide] = useState(false);
+  const [skillCopyStatus, setSkillCopyStatus] = useState<
+    "idle" | "copied" | "error"
+  >("idle");
   const { isAuthenticated, login, signup, googleLogin } = useAuth();
   const { setTheme, flowColorMode } = useTheme();
   const landingTheme = flowColorMode;
   const storyRef = useRef<HTMLDivElement>(null);
   const heroDecisionRef = useRef<HTMLSpanElement>(null);
   const patternRef = useRef<HTMLDivElement>(null);
+
+  const copySkillCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(skillInstallCommand);
+      setSkillCopyStatus("copied");
+    } catch {
+      setSkillCopyStatus("error");
+    }
+  };
 
   useEffect(() => {
     const pattern = patternRef.current;
@@ -726,7 +741,8 @@ export default function Landing3D() {
                 Connect ChatGPT, Claude, or Gemini to the Diagramwise MCP server
                 at <code>https://mcp.diagramwise.com/mcp</code>. Describe the
                 architecture you want and your assistant creates and saves it to
-                your Diagramwise account, ready to refine on the canvas.
+                your Diagramwise account, ready to refine on the canvas. New
+                diagrams created through MCP are public.
               </p>
               <button
                 type="button"
@@ -737,6 +753,46 @@ export default function Landing3D() {
               >
                 Set up the MCP connection <HiArrowRight aria-hidden="true" />
               </button>
+              <div className="systema-skill-install">
+                <h4>Using Codex or Claude Code?</h4>
+                <p>
+                  Install the Diagramwise skill to help your agent use the
+                  tools.
+                </p>
+                <div className="systema-skill-command">
+                  <code>{skillInstallCommand}</code>
+                  <button
+                    type="button"
+                    className="systema-skill-copy"
+                    onClick={copySkillCommand}
+                    aria-label="Copy Diagramwise skill install command"
+                  >
+                    {skillCopyStatus === "copied" ? (
+                      <HiCheck aria-hidden="true" />
+                    ) : (
+                      <HiClipboard aria-hidden="true" />
+                    )}
+                    {skillCopyStatus === "copied" ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <output className="systema-skill-status">
+                  {skillCopyStatus === "copied" && "Install command copied."}
+                  {skillCopyStatus === "error" &&
+                    "Copy unavailable. Select and copy the command above."}
+                </output>
+                <p>
+                  The skill and MCP connection are separate. After installing,
+                  follow the{" "}
+                  <a
+                    href="https://github.com/satya00089/diagramwise-agent-skills#connect"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    connection steps
+                  </a>{" "}
+                  to sign in to Diagramwise.
+                </p>
+              </div>
             </article>
           </div>
         </section>
