@@ -650,6 +650,7 @@ html:has(.systema-page[data-theme="dark"]) {
   cursor: pointer;
 }
 .systema-page .systema-text-button:focus-visible,
+.systema-page .systema-skill-copy:focus-visible,
 .systema-ai-dialog button:focus-visible,
 .systema-ai-dialog a:focus-visible {
   outline: 2px solid var(--systema-accent);
@@ -1415,6 +1416,60 @@ html:has(.systema-page[data-theme="dark"]) {
   font-size: 12px;
   line-height: 1.75;
   margin-top: 10px;
+}
+.systema-skill-install {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--systema-line);
+}
+.systema-skill-install h4 {
+  margin: 0;
+  color: var(--systema-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.systema-skill-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--systema-line);
+  background: var(--systema-surface);
+}
+.systema-skill-command code {
+  min-width: 0;
+  color: var(--systema-text);
+}
+.systema-skill-copy {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--systema-text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.systema-skill-copy svg {
+  width: 15px;
+  height: 15px;
+}
+.systema-skill-status {
+  display: block;
+  min-height: 18px;
+  margin-top: 3px;
+  color: var(--systema-muted);
+  font-size: 11px;
+}
+.systema-skill-install a {
+  color: var(--systema-text);
+  text-underline-offset: 3px;
 }
 .systema-close {
   border-top: 1px solid var(--systema-line);

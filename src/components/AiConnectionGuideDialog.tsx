@@ -274,28 +274,26 @@ export default function AiConnectionGuideDialog({
                 <>
                   <ol className="systema-ai-steps">
                     <li>
-                      In a supported ChatGPT workspace, open{" "}
-                      <strong>Settings → Apps</strong> and enable{" "}
-                      <strong>Developer mode</strong>. Your workspace admin may
-                      need to allow custom apps.
+                      In ChatGPT, open <strong>Plugins</strong>, choose the plus
+                      button, then <strong>Add custom MCP server</strong>.
                     </li>
                     <li>
-                      Choose <strong>Create app</strong>, name it Diagramwise,
-                      paste the URL above, select <strong>OAuth</strong>, and
-                      scan the available tools.
+                      Name it Diagramwise, paste the URL above, and select{" "}
+                      <strong>OAuth</strong>. In advanced OAuth settings, select{" "}
+                      <strong>Dynamic Client Registration (DCR)</strong>.
                     </li>
                     <li>
-                      Sign in or create your Diagramwise account when prompted,
-                      authorize the connection, then finish creating the app.
-                      Select Diagramwise from the tools menu in a chat.
+                      Create the plugin, continue to Diagramwise, and sign in or
+                      create your account. Select Diagramwise in a chat after
+                      the connection completes.
                     </li>
                   </ol>
                   <div className="systema-ai-access-note">
-                    <strong>Design and save with Diagramwise</strong>
+                    <strong>Before you create a diagram</strong>
                     <p>
-                      Your authorized Diagramwise account is used to create and
-                      save architecture. Full MCP write actions require a
-                      supported Business, Enterprise, or Edu workspace.
+                      New diagrams created through MCP are public. ChatGPT
+                      custom MCP availability can depend on your account and
+                      workspace settings.
                     </p>
                   </div>
                 </>
