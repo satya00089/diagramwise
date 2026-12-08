@@ -1440,6 +1440,7 @@ html:has(.systema-page[data-theme="dark"]) {
 }
 .systema-skill-command code {
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--systema-text);
 }
 .systema-skill-copy {
