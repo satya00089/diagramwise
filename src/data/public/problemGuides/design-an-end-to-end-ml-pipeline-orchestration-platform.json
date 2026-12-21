@@ -1,50 +1,50 @@
 {
   "prompt": {
-    "brief": "Design Design a platform that orchestrates end-to-end ML workflows from data ingestion through model deployment, with DAG-based pipeline definitions, caching, and reproducibility guarantees. so users can Define ML pipelines as DAGs reliably at scale.",
+    "brief": "Design a platform to define, orchestrate, and monitor end-to-end ML workflows from data ingestion through deployment. Represent workflows as DAGs and make runs reproducible with cached, versioned artifacts.",
     "successSignals": [
-      "Define the source of truth for Define ML pipelines as DAGs; Orchestrate data processing, training, and evaluation steps and make retries idempotent.",
-      "Use bounded, partitioned state to meet Integrate with version control for pipeline definitions and Pipeline startup latency under 30 seconds.",
-      "Separate the critical request path from Use Kubeflow Pipelines, Airflow, or Prefect for orchestration, Implement content-addressable artifact caching, Use containerized steps for reproducibility.",
+      "Version pipeline definitions and artifacts; make step retries idempotent.",
+      "Integrate version control, caching, and containerized execution; target pipeline startup under 30 seconds.",
+      "Separate user requests from pipeline execution by running steps as isolated jobs.",
       "Explain consistency, failure recovery, authorization, observability, and a degraded mode."
     ]
   },
   "requirements": {
     "functional": [
-      "Support the core workflow to Define ML pipelines as DAGs.",
-      "Expose status, results, and freshness appropriate to Design a platform that orchestrates end-to-end ML workflows from data ingestion through model deployment, with DAG-based pipeline definitions, caching, and reproducibility guarantees..",
+      "Define ML pipelines as DAGs with reusable, versioned steps.",
+      "Show each run's status, outputs, logs, and the freshness of its source data and artifacts.",
       "Support authorization, validation, updates, deletion, and recovery semantics."
     ],
     "nonFunctional": [
-      "Meet Pipeline startup latency under 30 seconds under normal load.",
-      "Scale to Integrate with version control for pipeline definitions without a single hot key or unbounded synchronous work.",
+      "Target pipeline startup under 30 seconds under normal load.",
+      "Scale concurrent workflows and step tasks without hot partitions or unbounded synchronous work.",
       "Do not lose committed state; make retries and duplicate events safe.",
       "Degrade safely when downstream workers, caches, or external dependencies fail."
     ],
     "scaleAssumptions": [
-      "Integrate with version control for pipeline definitions",
-      "Partition by the primary tenant, user, item, or geographic key and isolate hot partitions.",
+      "Support concurrent workflows with partitioned metadata and isolated step execution.",
+      "Partition by the primary tenant, user, pipeline, or run key and isolate hot partitions.",
       "Keep serving state bounded; retain raw events or durable records for replay and auditing."
     ],
     "metrics": [
       {
         "label": "Peak scale",
-        "value": "Integrate with version control for pipeline definitions",
+        "value": "Concurrent pipeline runs and step tasks",
         "description": "Capacity assumption that drives partitioning and backpressure."
       },
       {
         "label": "Latency target",
-        "value": "Pipeline startup latency under 30 seconds",
+        "value": "Pipeline startup under 30 seconds",
         "description": "User-facing budget for the primary request or read path."
       },
       {
         "label": "Durable boundary",
         "value": "Committed before async",
-        "description": "The source of truth is Define ML pipelines as DAGs; Orchestrate data processing, training, and evaluation steps."
+        "description": "Persist workflow definitions, run state, artifact references, and lineage so execution can recover after failed steps."
       },
       {
         "label": "Async boundary",
         "value": "At-least-once workers",
-        "description": "Keep Use Kubeflow Pipelines, Airflow, or Prefect for orchestration, Implement content-addressable artifact caching, Use containerized steps for reproducibility off the synchronous path."
+        "description": "Execute pipeline steps as queued, isolated jobs; use content-addressed caching and containerized runtimes outside synchronous requests."
       }
     ]
   },
@@ -147,37 +147,52 @@
   ],
   "architecture": {
     "title": "End To End Ml Pipeline Orchestration Platform ML platform architecture",
-    "summary": "Design Design a platform that orchestrates end-to-end ML workflows from data ingestion through model deployment, with DAG-based pipeline definitions, caching, and reproducibility guarantees. so users can Define ML pipelines as DAGs reliably at scale. The design separates reproducible data and feature lineage from queued training, approved model promotion, version-pinned serving, and feedback-driven monitoring.",
+    "summary": "Represent each ML workflow as a versioned DAG of isolated, reproducible steps. Cache content-addressed artifacts to avoid redundant work, and track run state and lineage to support recovery and audit.",
     "layers": [
       {
         "id": "experience",
         "label": "ML users and application boundary",
         "description": "Users and applications register data, launch runs, request predictions, and receive version and confidence metadata.",
-        "componentIds": ["client", "gateway", "ingest"]
+        "componentIds": [
+          "client",
+          "gateway",
+          "ingest"
+        ]
       },
       {
         "id": "data",
         "label": "Reproducible data and feature plane",
         "description": "Immutable inputs, feature snapshots, and lineage provide point-in-time-correct training and auditability.",
-        "componentIds": ["data-lake", "feature-store"]
+        "componentIds": [
+          "data-lake",
+          "feature-store"
+        ]
       },
       {
         "id": "lifecycle",
         "label": "Training and model lifecycle",
         "description": "Queued training and evaluation produce only gated, traceable model versions.",
-        "componentIds": ["orchestrator", "registry"]
+        "componentIds": [
+          "orchestrator",
+          "registry"
+        ]
       },
       {
         "id": "serving",
         "label": "Inference and feedback plane",
         "description": "Approved versions serve predictions and collect feedback independently from training capacity.",
-        "componentIds": ["serving", "results"]
+        "componentIds": [
+          "serving",
+          "results"
+        ]
       },
       {
         "id": "operations",
         "label": "Model quality and platform operations",
         "description": "Quality, drift, freshness, resource, and reliability signals are visible by tenant and version.",
-        "componentIds": ["monitoring"]
+        "componentIds": [
+          "monitoring"
+        ]
       }
     ],
     "keyPaths": [
@@ -196,7 +211,12 @@
         "id": "inference",
         "label": "Approved inference path",
         "description": "Client -> gateway -> version-pinned serving -> prediction result, with feedback returned to the lifecycle plane.",
-        "componentIds": ["client", "gateway", "serving", "results"]
+        "componentIds": [
+          "client",
+          "gateway",
+          "serving",
+          "results"
+        ]
       }
     ],
     "components": [
