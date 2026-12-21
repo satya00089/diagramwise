@@ -25,6 +25,10 @@ import AiConnectionGuideDialog from "../components/AiConnectionGuideDialog";
 import { useAuth } from "../hooks/useAuth";
 import { useTheme } from "../hooks/useTheme";
 import { useRoughAnnotation } from "../hooks/useRoughAnnotation";
+import {
+  diagramwisePluginCreationPrompt,
+  diagramwiseSkillInstallCommand,
+} from "../utils/diagramwisePluginSetup";
 import "./Landing3D.css";
 
 /* Systema is the user-selected visual reference; this is an original Diagramwise adaptation.
@@ -43,8 +47,6 @@ const phaseInsights = [
   "Cache popular links. Now consider expiry, invalidation, and cache misses.",
 ] as const;
 const examplePath = "/problems/url-shortener-like-bit-ly/";
-const skillInstallCommand =
-  "npx skills add satya00089/diagramwise-agent-skills --skill diagramwise";
 const landingPatternSizes = [
   { size1: 18, size2: 23 },
   { size1: 27, size2: 32 },
@@ -69,7 +71,11 @@ export default function Landing3D() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showAiConnectionGuide, setShowAiConnectionGuide] = useState(false);
   const [skillCopyStatus, setSkillCopyStatus] = useState<
-    "idle" | "copied" | "error"
+    | "idle"
+    | "command-copied"
+    | "command-error"
+    | "prompt-copied"
+    | "prompt-error"
   >("idle");
   const { isAuthenticated, login, signup, googleLogin } = useAuth();
   const { setTheme, flowColorMode } = useTheme();
@@ -80,10 +86,19 @@ export default function Landing3D() {
 
   const copySkillCommand = async () => {
     try {
-      await navigator.clipboard.writeText(skillInstallCommand);
-      setSkillCopyStatus("copied");
+      await navigator.clipboard.writeText(diagramwiseSkillInstallCommand);
+      setSkillCopyStatus("command-copied");
     } catch {
-      setSkillCopyStatus("error");
+      setSkillCopyStatus("command-error");
+    }
+  };
+
+  const copyPluginCreationPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(diagramwisePluginCreationPrompt);
+      setSkillCopyStatus("prompt-copied");
+    } catch {
+      setSkillCopyStatus("prompt-error");
     }
   };
 
@@ -736,13 +751,13 @@ export default function Landing3D() {
             </article>
             <article>
               <span className="systema-value-index">02</span>
-              <h3>Diagramwise MCP server</h3>
+              <h3>Use Diagramwise with your AI</h3>
               <p>
-                Connect ChatGPT, Claude, or Gemini to the Diagramwise MCP server
-                at <code>https://mcp.diagramwise.com/mcp</code>. Describe the
-                architecture you want and your assistant creates and saves it to
-                your Diagramwise account, ready to refine on the canvas. New
-                diagrams created through MCP are public.
+                Install the Diagramwise skill below, then ask a coding agent to
+                create a local plugin package for your AI host. You can also
+                connect ChatGPT, Claude, or Gemini directly to the hosted MCP
+                server to create and refine architectures. New MCP diagrams are
+                public.
               </p>
               <button
                 type="button"
@@ -751,46 +766,75 @@ export default function Landing3D() {
                 aria-controls="ai-connection-guide-dialog"
                 onClick={() => setShowAiConnectionGuide(true)}
               >
-                Set up the MCP connection <HiArrowRight aria-hidden="true" />
+                Create an AI plugin <HiArrowRight aria-hidden="true" />
               </button>
               <div className="systema-skill-install">
-                <h4>Using Codex or Claude Code?</h4>
+                <h4>Create your AI plugin</h4>
                 <p>
-                  Install the Diagramwise skill to help your agent use the
-                  tools.
+                  Install the Diagramwise skill, then ask your coding agent to
+                  build the plugin package and guide the connection setup.
                 </p>
                 <div className="systema-skill-command">
-                  <code>{skillInstallCommand}</code>
+                  <code>{diagramwiseSkillInstallCommand}</code>
                   <button
                     type="button"
                     className="systema-skill-copy"
                     onClick={copySkillCommand}
                     aria-label="Copy Diagramwise skill install command"
                   >
-                    {skillCopyStatus === "copied" ? (
+                    {skillCopyStatus === "command-copied" ? (
                       <HiCheck aria-hidden="true" />
                     ) : (
                       <HiClipboard aria-hidden="true" />
                     )}
-                    {skillCopyStatus === "copied" ? "Copied" : "Copy"}
+                    {skillCopyStatus === "command-copied"
+                      ? "Copied"
+                      : "Copy command"}
                   </button>
                 </div>
                 <output className="systema-skill-status">
-                  {skillCopyStatus === "copied" && "Install command copied."}
-                  {skillCopyStatus === "error" &&
-                    "Copy unavailable. Select and copy the command above."}
+                  {skillCopyStatus === "command-copied" &&
+                    "Install command copied."}
+                  {skillCopyStatus === "command-error" &&
+                    "Copy unavailable. Select and copy the text above."}
                 </output>
                 <p>
-                  The skill and MCP connection are separate. After installing,
-                  follow the{" "}
+                  After installing, ask your agent to create the plugin package:
+                </p>
+                <div className="systema-skill-command">
+                  <code>{diagramwisePluginCreationPrompt}</code>
+                  <button
+                    type="button"
+                    className="systema-skill-copy"
+                    onClick={copyPluginCreationPrompt}
+                    aria-label="Copy prompt to create a Diagramwise plugin package"
+                  >
+                    {skillCopyStatus === "prompt-copied" ? (
+                      <HiCheck aria-hidden="true" />
+                    ) : (
+                      <HiClipboard aria-hidden="true" />
+                    )}
+                    {skillCopyStatus === "prompt-copied"
+                      ? "Copied"
+                      : "Copy prompt"}
+                  </button>
+                </div>
+                <output className="systema-skill-status">
+                  {skillCopyStatus === "prompt-copied" &&
+                    "Plugin creation prompt copied."}
+                  {skillCopyStatus === "prompt-error" &&
+                    "Copy unavailable. Select and copy the prompt above."}
+                </output>
+                <p>
+                  Then follow the{" "}
                   <a
-                    href="https://github.com/satya00089/diagramwise-agent-skills#connect"
+                    href="https://github.com/satya00089/diagramwise-agent-skills#create-a-plugin-with-your-ai"
                     target="_blank"
                     rel="noreferrer"
                   >
-                    connection steps
+                    plugin setup steps
                   </a>{" "}
-                  to sign in to Diagramwise.
+                  to complete sign-in in your AI host.
                 </p>
               </div>
             </article>

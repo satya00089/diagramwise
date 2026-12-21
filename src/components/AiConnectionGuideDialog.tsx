@@ -2,21 +2,33 @@ import { useRef, useState } from "react";
 import { HiArrowUpRight, HiCheck, HiClipboard, HiXMark } from "react-icons/hi2";
 import { useModalDialog } from "../hooks/useModalDialog";
 
-const providers = ["chatgpt", "claude", "gemini"] as const;
+import {
+  diagramwisePluginCreationPrompt,
+  diagramwiseSkillInstallCommand,
+} from "../utils/diagramwisePluginSetup";
+
+const providers = ["agent", "chatgpt", "claude", "gemini"] as const;
 type Provider = (typeof providers)[number];
 type GeminiClient = "apps" | "cli";
 const providerLabels: Record<Provider, string> = {
+  agent: "Agent skill",
   chatgpt: "ChatGPT",
   claude: "Claude",
   gemini: "Gemini",
 };
 
 const connectionDetails = {
+  agent: {
+    name: "AI coding agent",
+    endpoint: diagramwiseSkillInstallCommand,
+    helpUrl:
+      "https://github.com/satya00089/diagramwise-agent-skills#create-a-plugin-with-your-ai",
+  },
   chatgpt: {
     name: "ChatGPT",
     endpoint: "https://mcp.diagramwise.com/mcp",
     helpUrl:
-      "https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt",
+      "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt",
   },
   claude: {
     name: "Claude",
@@ -40,7 +52,7 @@ export default function AiConnectionGuideDialog({
 }: AiConnectionGuideDialogProps) {
   const dialogRef = useModalDialog();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [provider, setProvider] = useState<Provider>("chatgpt");
+  const [provider, setProvider] = useState<Provider>("agent");
   const [geminiClient, setGeminiClient] = useState<GeminiClient>("apps");
   const [copyStatus, setCopyStatus] = useState("");
   const activeConnection = connectionDetails[provider];
@@ -72,11 +84,28 @@ export default function AiConnectionGuideDialog({
   };
 
   const copyConnectorUrl = async () => {
+    const copiedMessage =
+      provider === "agent"
+        ? "Install command copied."
+        : "Connection URL copied.";
     try {
       await navigator.clipboard.writeText(activeConnection.endpoint);
-      setCopyStatus("Connection URL copied.");
+      setCopyStatus(copiedMessage);
     } catch {
-      setCopyStatus("Copy unavailable. Select and copy the URL above.");
+      setCopyStatus(
+        provider === "agent"
+          ? "Copy unavailable. Select and copy the command above."
+          : "Copy unavailable. Select and copy the URL above.",
+      );
+    }
+  };
+
+  const copyPluginPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(diagramwisePluginCreationPrompt);
+      setCopyStatus("Plugin prompt copied.");
+    } catch {
+      setCopyStatus("Copy unavailable. Select and copy the prompt above.");
     }
   };
 
@@ -90,7 +119,7 @@ export default function AiConnectionGuideDialog({
     >
       <div className="systema-ai-dialog-content">
         <div className="systema-ai-dialog-topline">
-          <span>MCP CONNECTION · OPTIONAL</span>
+          <span>AI INTEGRATION · OPTIONAL</span>
           <button
             type="button"
             className="systema-ai-icon-button"
@@ -100,19 +129,16 @@ export default function AiConnectionGuideDialog({
             <HiXMark aria-hidden="true" />
           </button>
         </div>
-        <h2 id="ai-connection-dialog-title">
-          Connect Diagramwise to your AI assistant
-        </h2>
+        <h2 id="ai-connection-dialog-title">Set up Diagramwise with your AI</h2>
         <p className="systema-ai-dialog-intro">
-          Diagramwise has an MCP server. Connect it to create and refine
-          architectures from your AI workspace. Choose the assistant you use
-          below.
+          Install the skill to have an AI coding agent build a plugin package,
+          or connect directly through ChatGPT, Claude, or Gemini.
         </p>
 
         <div
           className="systema-ai-provider-tabs"
           role="tablist"
-          aria-label="AI provider"
+          aria-label="AI setup method"
         >
           {providers.map((item, index) => {
             const label = providerLabels[item];
@@ -144,7 +170,93 @@ export default function AiConnectionGuideDialog({
           aria-labelledby={`ai-provider-tab-${provider}`}
           tabIndex={0}
         >
-          {provider === "gemini" ? (
+          {provider === "agent" ? (
+            <>
+              <p className="systema-ai-connection-summary">
+                Install the Diagramwise skill in a supported coding agent. It
+                can create the plugin package and guide you through connecting
+                it to your chosen host.
+              </p>
+              <div className="systema-ai-endpoint">
+                <code>{activeConnection.endpoint}</code>
+                <button
+                  type="button"
+                  className="systema-ai-copy-button"
+                  onClick={copyConnectorUrl}
+                  aria-label="Copy Diagramwise skill install command"
+                >
+                  {copyStatus === "Install command copied." ? (
+                    <HiCheck aria-hidden="true" />
+                  ) : (
+                    <HiClipboard aria-hidden="true" />
+                  )}
+                  {copyStatus === "Install command copied."
+                    ? "Copied"
+                    : "Copy command"}
+                </button>
+              </div>
+              <span className="systema-ai-copy-status" aria-live="polite">
+                {copyStatus === "Install command copied." ||
+                copyStatus ===
+                  "Copy unavailable. Select and copy the command above."
+                  ? copyStatus
+                  : ""}
+              </span>
+              <p className="systema-ai-connection-summary">
+                After installing, ask your agent:
+              </p>
+              <div className="systema-ai-endpoint">
+                <code>{diagramwisePluginCreationPrompt}</code>
+                <button
+                  type="button"
+                  className="systema-ai-copy-button"
+                  onClick={copyPluginPrompt}
+                  aria-label="Copy prompt to create a Diagramwise plugin package"
+                >
+                  {copyStatus === "Plugin prompt copied." ? (
+                    <HiCheck aria-hidden="true" />
+                  ) : (
+                    <HiClipboard aria-hidden="true" />
+                  )}
+                  {copyStatus === "Plugin prompt copied."
+                    ? "Copied"
+                    : "Copy prompt"}
+                </button>
+              </div>
+              <span className="systema-ai-copy-status" aria-live="polite">
+                {copyStatus === "Plugin prompt copied." ||
+                copyStatus ===
+                  "Copy unavailable. Select and copy the prompt above."
+                  ? copyStatus
+                  : ""}
+              </span>
+              <ol className="systema-ai-steps">
+                <li>
+                  Run the install command in your coding agent's terminal.
+                </li>
+                <li>
+                  Give your agent the copied prompt to scaffold the package.
+                </li>
+                <li>
+                  Complete sign-in and install the package in your chosen host.
+                </li>
+              </ol>
+              <p className="systema-ai-dialog-footnote">
+                <a
+                  href={activeConnection.helpUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open the detailed plugin setup guide{" "}
+                  <HiArrowUpRight aria-hidden="true" />
+                </a>
+              </p>
+              <div className="systema-ai-access-note">
+                <strong>Before you create a diagram</strong>
+                <p>New diagrams created through MCP are public.</p>
+              </div>
+            </>
+          ) : provider === "gemini" ? (
             <div>
               <div
                 className="systema-ai-gemini-options"
@@ -279,13 +391,14 @@ export default function AiConnectionGuideDialog({
                     </li>
                     <li>
                       Name it Diagramwise, paste the URL above, and select{" "}
-                      <strong>OAuth</strong>. In advanced OAuth settings, select{" "}
+                      <strong>OAuth</strong>. Open{" "}
+                      <strong>Advanced OAuth settings</strong> and select{" "}
                       <strong>Dynamic Client Registration (DCR)</strong>.
                     </li>
                     <li>
-                      Create the plugin, continue to Diagramwise, and sign in or
-                      create your account. Select Diagramwise in a chat after
-                      the connection completes.
+                      Review the warning and choose{" "}
+                      <strong>Create as a plugin</strong>. Complete Diagramwise
+                      sign-in, install the plugin, then select it in a new chat.
                     </li>
                   </ol>
                   <div className="systema-ai-access-note">
