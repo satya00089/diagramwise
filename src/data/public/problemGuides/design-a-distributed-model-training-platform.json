@@ -1,50 +1,50 @@
 {
   "prompt": {
-    "brief": "Design Design a platform that enables distributed training of large ML models across multiple GPUs and nodes, handles data parallelism and model parallelism, and optimizes training throughput and cost. so users can Support data-parallel and model-parallel training reliably at scale.",
+    "brief": "Design a platform for distributed training of large ML models across multiple GPUs and nodes. Support data-parallel and model-parallel strategies while maximizing training throughput and controlling cost.",
     "successSignals": [
-      "Define the source of truth for Support data-parallel and model-parallel training; Manage multi-node GPU clusters dynamically and make retries idempotent.",
-      "Use bounded, partitioned state to meet Manage training job queues and priorities and Linear scaling efficiency above 80%.",
-      "Separate the critical request path from Use PyTorch FSDP or DeepSpeed for distributed training, Implement ZeRO optimization for memory efficiency, Use NCCL for high-performance GPU communication.",
+      "Define the source of truth for datasets, training runs, model versions, and checkpoints; make job retries idempotent.",
+      "Schedule prioritized multi-node GPU jobs and use data/model parallelism efficiently; measure scaling efficiency as worker counts change.",
+      "Separate request handling from training work, and use strategies such as FSDP or ZeRO with NCCL for distributed execution.",
       "Explain consistency, failure recovery, authorization, observability, and a degraded mode."
     ]
   },
   "requirements": {
     "functional": [
-      "Support the core workflow to Support data-parallel and model-parallel training.",
-      "Expose status, results, and freshness appropriate to Design a platform that enables distributed training of large ML models across multiple GPUs and nodes, handles data parallelism and model parallelism, and optimizes training throughput and cost..",
+      "Define data- and model-parallel training jobs, GPU topology, checkpointing, retries, and priority.",
+      "Expose run status, logs, checkpoint progress, throughput, and final model artifacts.",
       "Support authorization, validation, updates, deletion, and recovery semantics."
     ],
     "nonFunctional": [
-      "Meet Linear scaling efficiency above 80% under normal load.",
-      "Scale to Manage training job queues and priorities without a single hot key or unbounded synchronous work.",
+      "Target linear scaling efficiency above 80% for representative workloads.",
+      "Scale prioritized training queues and scheduling without hot partitions or unbounded synchronous work.",
       "Do not lose committed state; make retries and duplicate events safe.",
       "Degrade safely when downstream workers, caches, or external dependencies fail."
     ],
     "scaleAssumptions": [
-      "Manage training job queues and priorities",
-      "Partition by the primary tenant, user, item, or geographic key and isolate hot partitions.",
+      "Support prioritized multi-node GPU jobs with configurable worker and accelerator counts.",
+      "Partition by tenant, dataset, and job; isolate hot partitions.",
       "Keep serving state bounded; retain raw events or durable records for replay and auditing."
     ],
     "metrics": [
       {
         "label": "Peak scale",
-        "value": "Manage training job queues",
+        "value": "Concurrent GPU training jobs and workers per job",
         "description": "Capacity assumption that drives partitioning and backpressure."
       },
       {
         "label": "Latency target",
-        "value": "Linear scaling efficiency above 80%",
+        "value": "Training throughput and scaling efficiency across worker counts",
         "description": "User-facing budget for the primary request or read path."
       },
       {
         "label": "Durable boundary",
         "value": "Committed before async",
-        "description": "The source of truth is Support data-parallel and model-parallel training; Manage multi-node GPU clusters dynamically."
+        "description": "Persist run metadata, dataset and model versions, and checkpoints so jobs can recover after worker failures."
       },
       {
         "label": "Async boundary",
         "value": "At-least-once workers",
-        "description": "Keep Use PyTorch FSDP or DeepSpeed for distributed training, Implement ZeRO optimization for memory efficiency, Use NCCL for high-performance GPU communication off the synchronous path."
+        "description": "Run distributed training through queued workers; use checkpointing and retryable orchestration outside the request path."
       }
     ]
   },
@@ -147,37 +147,52 @@
   ],
   "architecture": {
     "title": "Distributed Model Training Platform ML platform architecture",
-    "summary": "Design Design a platform that enables distributed training of large ML models across multiple GPUs and nodes, handles data parallelism and model parallelism, and optimizes training throughput and cost. so users can Support data-parallel and model-parallel training reliably at scale. The design separates reproducible data and feature lineage from queued training, approved model promotion, version-pinned serving, and feedback-driven monitoring.",
+    "summary": "Versioned datasets and model configurations feed prioritized, multi-node training jobs. Checkpoints and run metadata support recovery, while throughput and scaling metrics help teams tune GPU use and cost.",
     "layers": [
       {
         "id": "experience",
         "label": "ML users and application boundary",
         "description": "Users and applications register data, launch runs, request predictions, and receive version and confidence metadata.",
-        "componentIds": ["client", "gateway", "ingest"]
+        "componentIds": [
+          "client",
+          "gateway",
+          "ingest"
+        ]
       },
       {
         "id": "data",
         "label": "Reproducible data and feature plane",
         "description": "Immutable inputs, feature snapshots, and lineage provide point-in-time-correct training and auditability.",
-        "componentIds": ["data-lake", "feature-store"]
+        "componentIds": [
+          "data-lake",
+          "feature-store"
+        ]
       },
       {
         "id": "lifecycle",
         "label": "Training and model lifecycle",
         "description": "Queued training and evaluation produce only gated, traceable model versions.",
-        "componentIds": ["orchestrator", "registry"]
+        "componentIds": [
+          "orchestrator",
+          "registry"
+        ]
       },
       {
         "id": "serving",
         "label": "Inference and feedback plane",
         "description": "Approved versions serve predictions and collect feedback independently from training capacity.",
-        "componentIds": ["serving", "results"]
+        "componentIds": [
+          "serving",
+          "results"
+        ]
       },
       {
         "id": "operations",
         "label": "Model quality and platform operations",
         "description": "Quality, drift, freshness, resource, and reliability signals are visible by tenant and version.",
-        "componentIds": ["monitoring"]
+        "componentIds": [
+          "monitoring"
+        ]
       }
     ],
     "keyPaths": [
@@ -196,7 +211,12 @@
         "id": "inference",
         "label": "Approved inference path",
         "description": "Client -> gateway -> version-pinned serving -> prediction result, with feedback returned to the lifecycle plane.",
-        "componentIds": ["client", "gateway", "serving", "results"]
+        "componentIds": [
+          "client",
+          "gateway",
+          "serving",
+          "results"
+        ]
       }
     ],
     "components": [

@@ -1,50 +1,50 @@
 {
   "prompt": {
-    "brief": "Design Design a platform for uploading, organizing, and sharing photos with albums and search. so users can Upload and store photos reliably at scale.",
+    "brief": "Design a photo-sharing platform for uploading, organizing, and sharing photos in albums, with search across a large media library.",
     "successSignals": [
-      "Define the source of truth for Upload and store photos; Organize photos in albums and make retries idempotent.",
-      "Use bounded, partitioned state to meet Handle billions of photos and Efficient storage for large photos.",
-      "Separate the critical request path from Object storage (S3) for photos, Image processing for thumbnails, Metadata database for search.",
+      "Keep original photo bytes durable and make ownership, album membership, and privacy authoritative; make uploads and processing retries idempotent.",
+      "Handle billions of photos with partitioned metadata, efficient storage, and responsive retrieval.",
+      "Move image processing and thumbnail generation outside the upload request; publish only verified outputs.",
       "Explain consistency, failure recovery, authorization, observability, and a degraded mode."
     ]
   },
   "requirements": {
     "functional": [
-      "Support the core workflow to Upload and store photos.",
-      "Expose status, results, and freshness appropriate to Design a platform for uploading, organizing, and sharing photos with albums and search..",
+      "Upload and store photos reliably at scale.",
+      "Show upload and processing status, available renditions, and search freshness.",
       "Support authorization, validation, updates, deletion, and recovery semantics."
     ],
     "nonFunctional": [
-      "Meet Efficient storage for large photos under normal load.",
-      "Scale to Handle billions of photos without a single hot key or unbounded synchronous work.",
+      "Serve uploads, browsing, and thumbnail reads within defined product latency targets under normal load.",
+      "Scale to billions of photos using partitioned metadata and asynchronous processing without hot partitions or unbounded synchronous work.",
       "Do not lose committed state; make retries and duplicate events safe.",
       "Degrade safely when downstream workers, caches, or external dependencies fail."
     ],
     "scaleAssumptions": [
-      "Handle billions of photos",
-      "Partition by the primary tenant, user, item, or geographic key and isolate hot partitions.",
+      "Handle billions of photos with object storage and partitioned metadata.",
+      "Partition by owner, album, asset, and time; isolate hot partitions.",
       "Keep serving state bounded; retain raw events or durable records for replay and auditing."
     ],
     "metrics": [
       {
         "label": "Peak scale",
-        "value": "Handle billions of photos",
+        "value": "Billions of assets across partitioned metadata and object storage",
         "description": "Capacity assumption that drives partitioning and backpressure."
       },
       {
         "label": "Latency target",
-        "value": "Efficient storage for large photos",
+        "value": "Upload completion, thumbnail availability, and album browse latency",
         "description": "User-facing budget for the primary request or read path."
       },
       {
         "label": "Durable boundary",
         "value": "Committed before async",
-        "description": "The source of truth is Upload and store photos; Organize photos in albums."
+        "description": "Keep object storage authoritative for photo bytes and metadata authoritative for ownership, album membership, and privacy."
       },
       {
         "label": "Async boundary",
         "value": "At-least-once workers",
-        "description": "Keep Object storage (S3) for photos, Image processing for thumbnails, Metadata database for search off the synchronous path."
+        "description": "Process thumbnails and other derivatives asynchronously; publish searchable metadata only after outputs are verified."
       }
     ]
   },
@@ -63,7 +63,14 @@
     },
     {
       "name": "MediaRendition",
-      "fields": ["assetId", "profile", "codec", "uri", "checksum", "status"],
+      "fields": [
+        "assetId",
+        "profile",
+        "codec",
+        "uri",
+        "checksum",
+        "status"
+      ],
       "notes": "Derived photo sharing platform output identified by a deterministic profile and content hash."
     },
     {
@@ -141,37 +148,51 @@
   ],
   "architecture": {
     "title": "Photo Sharing Platform media architecture",
-    "summary": "Design Design a platform for uploading, organizing, and sharing photos with albums and search. so users can Upload and store photos reliably at scale. The design keeps originals durable and private, turns processing into idempotent queue work, publishes only verified renditions, and serves delivery through signed manifests.",
+    "summary": "Keep original photos durable and private. Process thumbnails and derivatives asynchronously with idempotent jobs, publish verified outputs to the catalog, and serve assets through signed, entitlement-aware URLs.",
     "layers": [
       {
         "id": "experience",
         "label": "Media client and access plane",
         "description": "Upload, status, metadata, entitlement, and playback requests are authenticated and quota-protected.",
-        "componentIds": ["client", "upload"]
+        "componentIds": [
+          "client",
+          "upload"
+        ]
       },
       {
         "id": "source",
         "label": "Original media and metadata plane",
         "description": "Original bytes and ownership state remain durable sources for replay, processing, and deletion.",
-        "componentIds": ["object-store", "metadata"]
+        "componentIds": [
+          "object-store",
+          "metadata"
+        ]
       },
       {
         "id": "processing",
         "label": "Media processing plane",
         "description": "Durable prioritized jobs produce verified renditions and manifests asynchronously.",
-        "componentIds": ["queue", "processor", "catalog"]
+        "componentIds": [
+          "queue",
+          "processor",
+          "catalog"
+        ]
       },
       {
         "id": "delivery",
         "label": "Playback and download plane",
         "description": "The CDN serves signed segments and downloads from complete, policy-approved renditions.",
-        "componentIds": ["cdn"]
+        "componentIds": [
+          "cdn"
+        ]
       },
       {
         "id": "operations",
         "label": "Media lifecycle operations",
         "description": "Pipeline, delivery, abuse, storage, and deletion correctness are observable.",
-        "componentIds": ["monitoring"]
+        "componentIds": [
+          "monitoring"
+        ]
       }
     ],
     "keyPaths": [
@@ -193,7 +214,13 @@
         "id": "playback",
         "label": "Playback path",
         "description": "Client -> gateway -> entitlement -> rendition catalog -> signed CDN manifest -> client.",
-        "componentIds": ["client", "upload", "metadata", "catalog", "cdn"]
+        "componentIds": [
+          "client",
+          "upload",
+          "metadata",
+          "catalog",
+          "cdn"
+        ]
       }
     ],
     "components": [
