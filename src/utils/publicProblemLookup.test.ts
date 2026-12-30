@@ -12,7 +12,10 @@ const problem = (overrides: Record<string, unknown> = {}) => ({
   category: "Messaging",
   estimated_time: "45 minutes",
   requirements: ["Deliver notifications"],
+  constraints: [],
   tags: ["messaging"],
+  has_guided_walkthrough: true,
+  requirementSpec: null,
   ...overrides,
 });
 
