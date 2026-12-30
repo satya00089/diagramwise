@@ -865,6 +865,14 @@ const Dashboard: React.FC = () => {
                                       )}
                                     </div>
                                   </div>
+                                  {!problem.id && (
+                                    <p
+                                      id={problemUnavailableId}
+                                      className="mt-2 text-xs leading-5 text-muted"
+                                    >
+                                      A live challenge is unavailable right now. Use Details to read the guide or choose another problem.
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                             );

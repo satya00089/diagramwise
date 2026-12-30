@@ -340,7 +340,8 @@ const SelectionPanel: React.FC<{
 const PublicArchitectureCanvas: React.FC<{
   architecture: GuideArchitecture;
   onPractice?: () => void;
-}> = ({ architecture, onPractice }) => {
+  canStartProblem?: boolean;
+}> = ({ architecture, onPractice, canStartProblem = true }) => {
   const nodes = useMemo(() => toFlowNodes(architecture), [architecture]);
   const edges = useMemo(() => toFlowEdges(architecture), [architecture]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -405,10 +406,15 @@ const PublicArchitectureCanvas: React.FC<{
       {onPractice && (
         <footer className="flex flex-col gap-4 border-t border-theme/10 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
           <div>
-            <p className="font-semibold">Ready to design your own version?</p>
+            <p className="font-semibold">
+              {canStartProblem
+                ? "Ready to design your own version?"
+                : "Want to explore another challenge?"}
+            </p>
             <p className="mt-1 text-sm text-muted">
-              Use this architecture as a reference, then explain your own
-              choices.
+              {canStartProblem
+                ? "Use this architecture as a reference, then explain your own choices."
+                : "This challenge is not currently available to start. Browse the available challenges instead."}
             </p>
           </div>
           <button
@@ -416,7 +422,10 @@ const PublicArchitectureCanvas: React.FC<{
             onClick={onPractice}
             className="inline-flex items-center justify-center gap-2 bg-[var(--brand)] px-5 py-3 font-semibold text-[var(--bg)] shadow-[0_8px_22px_rgba(99,102,241,0.24)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(99,102,241,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
           >
-            Start designing <MdArrowForward aria-hidden="true" />
+            {canStartProblem
+              ? "Start designing"
+              : "Browse available challenges"}{" "}
+            <MdArrowForward aria-hidden="true" />
           </button>
         </footer>
       )}

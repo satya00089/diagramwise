@@ -23,6 +23,7 @@ import Seo from "../components/SEO";
 import ThemeSwitcher from "../components/ThemeSwitcher";
 import ProductHeader from "../components/ProductHeader";
 import { getProblemGuide } from "../data/problemGuides";
+import { lookupPublicProblem } from "../utils/publicProblemLookup";
 import type { ProblemGuide } from "../types/problemGuide";
 import { useAuth } from "../hooks/useAuth";
 import { getApiBaseUrl } from "../services/api";
@@ -213,33 +214,24 @@ const ProblemLanding: React.FC = () => {
     const loadProblem = async () => {
       if (active) {
         setProblem(featured);
+        setLoading(!featured);
         setMissing(false);
         setDetailState("checking");
       }
-      try {
-        const response = await fetch(
-          `${apiUrl}/api/v1/problem/slug/${encodeURIComponent(slug)}`,
-          {
-            signal: controller.signal,
-          },
-        );
-        if (!response.ok) throw new Error("Problem catalog unavailable");
-        const detail = (await response.json()) as SystemDesignProblem;
-
-        if (active) {
-          const nextProblem = { ...featured, ...detail, slug };
-          setProblem(nextProblem);
-          setDetailState(nextProblem.id ? "available" : "unavailable");
-          if (!nextProblem.id && !featured) setMissing(true);
-        }
-      } catch {
-        if (active) {
-          setDetailState("unavailable");
-          if (!featured) setMissing(true);
-        }
-      } finally {
-        if (active) setLoading(false);
+      const result = await lookupPublicProblem(apiUrl, slug, {
+        signal: controller.signal,
+      });
+      if (!active || controller.signal.aborted) return;
+      if (result.problem) {
+        const nextProblem = { ...featured, ...result.problem, slug } as PublicProblem;
+        setProblem(nextProblem);
+        setDetailState(nextProblem.id ? "available" : "unavailable");
+      } else {
+        setProblem(featured);
+        setDetailState("unavailable");
+        if (!featured) setMissing(true);
       }
+      setLoading(false);
     };
 
     void loadProblem();
@@ -455,6 +447,7 @@ const ProblemLanding: React.FC = () => {
                     constraints={constraints}
                     problemDescription={problem.description}
                     onPractice={startProblem}
+                    canStartProblem={Boolean(problem.id)}
                     problemSlug={slug}
                   />
                 ) : (
@@ -542,6 +535,7 @@ const ProblemLanding: React.FC = () => {
                             <PublicArchitectureCanvas
                               architecture={architecture}
                               onPractice={startProblem}
+                              canStartProblem={Boolean(problem.id)}
                             />
                           </Suspense>
                         </div>

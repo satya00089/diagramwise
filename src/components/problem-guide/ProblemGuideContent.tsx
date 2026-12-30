@@ -229,6 +229,7 @@ const guideHighlights = new Map<string, GuideHighlights>(
 interface ProblemGuideContentProps {
   guide: ProblemGuide;
   onPractice?: () => void;
+  canStartProblem?: boolean;
   problemSlug?: string;
   requirementSpec?: RequirementSpec;
   requirements?: string[];
@@ -239,6 +240,7 @@ interface ProblemGuideContentProps {
 const ProblemGuideContent: React.FC<ProblemGuideContentProps> = ({
   guide,
   onPractice,
+  canStartProblem = true,
   problemSlug,
   requirementSpec,
   requirements,
@@ -669,6 +671,7 @@ const ProblemGuideContent: React.FC<ProblemGuideContentProps> = ({
             <PublicArchitectureCanvas
               architecture={guide.architecture}
               onPractice={onPractice}
+              canStartProblem={canStartProblem}
             />
           </Suspense>
         </div>
