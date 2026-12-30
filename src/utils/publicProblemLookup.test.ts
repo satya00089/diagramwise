@@ -8,6 +8,9 @@ const problem = (overrides: Record<string, unknown> = {}) => ({
   title: "Notification System",
   slug: "notification-system",
   description: "Canonical catalog description",
+  difficulty: "Medium",
+  category: "Messaging",
+  estimated_time: "45 minutes",
   requirements: ["Deliver notifications"],
   tags: ["messaging"],
   ...overrides,
@@ -79,6 +82,40 @@ describe("public problem catalog fallback", () => {
     expect(result.source).toBe("none");
     expect(result.problem).toBeUndefined();
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a conflicting explicit slug even when the curated title matches", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response({}, false))
+      .mockResolvedValueOnce(
+        response({ items: [problem({ slug: "notification-system-other" })] }),
+      );
+    const result = await lookupPublicProblem(
+      "https://api.example",
+      "notification-system",
+      { fetcher },
+    );
+    expect(result).toEqual({ source: "none" });
+  });
+
+  it("rejects malformed public data, missing slugs, and unsafe IDs", async () => {
+    const malformedRecords = [
+      problem({ tags: "messaging" }),
+      problem({ slug: undefined }),
+      problem({ id: "problem/123" }),
+      problem({ id: "  " }),
+    ];
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response({}, false))
+      .mockResolvedValueOnce(response({ items: malformedRecords }));
+    const result = await lookupPublicProblem(
+      "https://api.example",
+      "notification-system",
+      { fetcher },
+    );
+    expect(result).toEqual({ source: "none" });
   });
 
   it("keeps an ID-less guide when no catalog match has a usable ID", async () => {
