@@ -11,6 +11,7 @@ import {
 import type { SystemDesignProblem } from "../../types/systemDesign";
 import { apiService, getApiBaseUrl } from "../../services/api";
 import featuredProblems from "../../data/featuredProblems.json";
+import { getProblemSlug } from "../../utils/problemSlug";
 
 interface ProblemsState {
   // All problems cache
@@ -37,14 +38,35 @@ interface ProblemsState {
 export const dedupeProblems = (
   problems: SystemDesignProblem[],
 ): SystemDesignProblem[] => {
-  const seen = new Set<string>();
-  return problems.filter((problem) => {
-    const key =
-      problem.slug || problem.id || problem.title.trim().toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+  const unique: SystemDesignProblem[] = [];
+  problems.forEach((problem) => {
+    const canonicalSlug = getProblemSlug(problem);
+    if (problem.id) {
+      const sameIdPosition = unique.findIndex(
+        (candidate) => candidate.id && candidate.id === problem.id,
+      );
+      if (sameIdPosition >= 0) return;
+
+      const fallbackPosition = unique.findIndex(
+        (candidate) => !candidate.id && getProblemSlug(candidate) === canonicalSlug,
+      );
+      if (fallbackPosition >= 0) {
+        unique[fallbackPosition] = problem;
+      } else {
+        // Distinct live IDs can legitimately share a title/slug. Keep both.
+        unique.push(problem);
+      }
+      return;
+    }
+
+    const sameCanonicalProblem = unique.some(
+      (candidate) => getProblemSlug(candidate) === canonicalSlug,
+    );
+    if (!sameCanonicalProblem) {
+      unique.push(problem);
+    }
   });
+  return unique;
 };
 
 const fallbackProblems = dedupeProblems(

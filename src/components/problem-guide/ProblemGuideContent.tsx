@@ -245,8 +245,14 @@ const ProblemGuideContent: React.FC<ProblemGuideContentProps> = ({
   constraints,
   problemDescription,
 }) => {
-  const hasApprovedBrief =
-    Boolean(requirementSpec) || requirements !== undefined;
+  const hasStructuredBrief = Boolean(
+    requirementSpec &&
+      (requirementSpec.functional.length > 0 ||
+        requirementSpec.nonFunctional.length > 0 ||
+        requirementSpec.assumptions.length > 0),
+  );
+  const hasLegacyBrief = Boolean(requirements?.length || constraints?.length);
+  const hasApprovedBrief = hasStructuredBrief || hasLegacyBrief;
   const isAnnotatedProblem = Boolean(problemSlug);
   const { highlightedMetricLabel, durableStepTitle, asyncStepTitle } =
     guideHighlights.get(problemSlug ?? "") ?? {
@@ -426,12 +432,16 @@ const ProblemGuideContent: React.FC<ProblemGuideContentProps> = ({
         <SectionHeading
           id="requirements"
           title="Requirements"
-          description="Start by defining the product boundary and the service qualities the architecture must protect."
+          description={
+            hasApprovedBrief
+              ? "Start by defining the product boundary and the service qualities the architecture must protect."
+              : "Use these curated guide prompts to shape your own brief; they are not a server-provided problem specification."
+          }
         />
         {hasApprovedBrief ? (
           <div className="mt-8 border-y border-theme/10 py-8">
             <ProblemRequirements
-              requirementSpec={requirementSpec}
+              requirementSpec={hasStructuredBrief ? requirementSpec : undefined}
               requirements={requirements}
               constraints={constraints}
             />

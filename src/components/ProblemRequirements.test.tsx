@@ -547,4 +547,66 @@ describe("ProblemGuideContent approved scope", () => {
     expect(html).not.toContain("Guide quality target");
     expect(html).not.toContain("Functional requirements");
   });
+
+  it("uses the curated guide brief when API arrays are present but empty", () => {
+    const html = renderToStaticMarkup(
+      <ProblemGuideContent
+        guide={guide}
+        requirementSpec={{
+          schemaVersion: 1,
+          revision: "empty",
+          functional: [],
+          nonFunctional: [],
+          assumptions: [],
+        }}
+        requirements={[]}
+        constraints={[]}
+      />,
+    );
+    expect(html).toContain("Conflicting guide requirement");
+    expect(html).toContain("Guide quality target");
+    expect(html).toContain("not a server-provided problem specification");
+    expect(html).not.toContain("None specified");
+  });
+
+  it("uses nonempty legacy API requirements when structured spec is empty", () => {
+    const html = renderToStaticMarkup(
+      <ProblemGuideContent
+        guide={guide}
+        requirementSpec={{
+          schemaVersion: 1,
+          revision: "empty",
+          functional: [],
+          nonFunctional: [],
+          assumptions: [],
+        }}
+        requirements={["Canonical API requirement"]}
+        constraints={[]}
+      />,
+    );
+    expect(html).toContain("Canonical API requirement");
+    expect(html).not.toContain("Conflicting guide requirement");
+    expect(html).not.toContain("None specified");
+  });
+
+  it("keeps a partial nonempty canonical spec instead of replacing it with guide content", () => {
+    const partialSpec: RequirementSpec = {
+      schemaVersion: 1,
+      revision: "partial",
+      functional: [{ id: "f-1", text: "Canonical scope", scope: "core" }],
+      nonFunctional: [],
+      assumptions: [],
+    };
+    const html = renderToStaticMarkup(
+      <ProblemGuideContent
+        guide={guide}
+        requirementSpec={partialSpec}
+        requirements={[]}
+        constraints={[]}
+      />,
+    );
+    expect(html).toContain("Canonical scope");
+    expect(html).not.toContain("Conflicting guide requirement");
+    expect(html).not.toContain("not a server-provided problem specification");
+  });
 });
