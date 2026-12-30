@@ -1,11 +1,20 @@
 import type { SystemDesignProblem } from "../types/systemDesign";
-import { getProblemSlug } from "./problemSlug";
+import type { Requirement } from "../types/requirements";
 
-type CatalogProblem = Partial<SystemDesignProblem> & { title?: string };
-type TitledCatalogProblem = CatalogProblem & { title: string };
+type PublicCatalogProblem = Partial<SystemDesignProblem> & {
+  title: string;
+  description: string;
+  difficulty: string;
+  category: string;
+  estimated_time: string;
+  slug: string;
+  tags: string[];
+  requirements?: string[];
+  constraints?: string[];
+};
 
 export type PublicProblemLookupResult = {
-  problem?: TitledCatalogProblem;
+  problem?: PublicCatalogProblem;
   source: "detail" | "catalog" | "none";
 };
 
@@ -15,22 +24,62 @@ const CATALOG_PAGE_SIZE = 24;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const isRequirement = (value: unknown): value is Requirement =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.text === "string" &&
+  (value.scope === "core" || value.scope === "extension") &&
+  (value.category === undefined || typeof value.category === "string");
+
+const isRequirementSpec = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  (isRecord(value) &&
+    value.schemaVersion === 1 &&
+    typeof value.revision === "string" &&
+    Array.isArray(value.functional) &&
+    value.functional.every(isRequirement) &&
+    Array.isArray(value.nonFunctional) &&
+    value.nonFunctional.every(isRequirement) &&
+    isStringArray(value.assumptions));
+
+const isSafeProblemId = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value);
+
 const matchesSlug = (
   value: unknown,
   slug: string,
-): value is TitledCatalogProblem =>
-  isRecord(value) &&
-  typeof value.title === "string" &&
-  getProblemSlug(
-    value as Pick<SystemDesignProblem, "title"> & { slug?: string },
-  ) === slug;
+): value is PublicCatalogProblem => {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.slug === "string" &&
+    value.slug.length > 0 &&
+    value.slug === slug &&
+    typeof value.title === "string" &&
+    value.title.trim().length > 0 &&
+    typeof value.description === "string" &&
+    typeof value.difficulty === "string" &&
+    typeof value.category === "string" &&
+    typeof value.estimated_time === "string" &&
+    isStringArray(value.tags) &&
+    (value.requirements === undefined || isStringArray(value.requirements)) &&
+    (value.constraints === undefined || isStringArray(value.constraints)) &&
+    isRequirementSpec(value.requirementSpec) &&
+    (value.has_guided_walkthrough === undefined ||
+      typeof value.has_guided_walkthrough === "boolean") &&
+    (value.id === undefined || isSafeProblemId(value.id))
+  );
+};
 
 const usableId = (
-  problem: CatalogProblem,
-): problem is CatalogProblem & { id: string } =>
-  typeof problem.id === "string" && problem.id.trim().length > 0;
+  problem: PublicCatalogProblem,
+): problem is PublicCatalogProblem & { id: string } =>
+  isSafeProblemId(problem.id);
 
-/** Resolve a public guide to a canonical challenge ID without guessing or paging indefinitely. */
+/** Resolve an exact public slug in one bounded catalog page; this does not establish global uniqueness. */
 export async function lookupPublicProblem(
   apiUrl: string,
   slug: string,
@@ -53,7 +102,7 @@ export async function lookupPublicProblem(
   }, timeoutMs);
 
   try {
-    let idlessDetail: TitledCatalogProblem | undefined;
+    let idlessDetail: PublicCatalogProblem | undefined;
     try {
       const response = await fetcher(
         `${apiUrl}/api/v1/problem/slug/${encodeURIComponent(slug)}`,
