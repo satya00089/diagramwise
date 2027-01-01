@@ -53,7 +53,13 @@ import {
   selectSearchQuery,
   selectAttemptedProblems,
 } from "../store/slices/problemsSelectors";
-import { getProblemSlug } from "../utils/problemSlug";
+import {
+  getProblemDetailsPath,
+  getProblemSlug,
+  getProblemStartPath,
+} from "../utils/problemSlug";
+import { createProblemStartAuthActions } from "../utils/problemStartAuth";
+import { ProblemCardStartButton } from "../components/ProblemCardStartButton";
 
 const Dashboard: React.FC = () => {
   useTheme();
@@ -86,6 +92,7 @@ const Dashboard: React.FC = () => {
 
   // Local UI state
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authReturnTo, setAuthReturnTo] = useState<string | undefined>();
   const [openWalkthroughMenuId, setOpenWalkthroughMenuId] = useState<
     string | null
   >(null);
@@ -153,6 +160,22 @@ const Dashboard: React.FC = () => {
     signup,
     googleLogin,
   } = useAuth();
+  const authActions = createProblemStartAuthActions({
+    returnTo: authReturnTo,
+    login: (email, password) => login({ email, password }),
+    signup: (email, password, name, context) =>
+      signup({
+        email,
+        password,
+        name,
+        verificationReturnUrl: context?.verificationReturnUrl,
+      }),
+    navigate,
+    close: () => {
+      setShowAuthModal(false);
+      setAuthReturnTo(undefined);
+    },
+  });
 
   const prioritizedProblems = useMemo(() => {
     // If no preferences or no problems, return as-is
@@ -635,11 +658,11 @@ const Dashboard: React.FC = () => {
                             const score = entry.score;
                             const hasAttemptedProblem =
                               isAuth && attemptedProblems.has(problem.id);
-                            const primaryActionLabel = hasAttemptedProblem
-                              ? "Continue Problem"
-                              : "Start Problem";
                             const problemCardKey =
-                              problem.id ?? getProblemSlug(problem);
+                              problem.id ||
+                              getProblemSlug(problem) ||
+                              `problem-${index}`;
+                            const problemUnavailableId = `problem-unavailable-${problemCardKey.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
                             const walkthroughMenuOpen =
                               openWalkthroughMenuId === problemCardKey;
                             const problemHelpMenuId = `problem-help-${problemCardKey}`;
@@ -647,7 +670,7 @@ const Dashboard: React.FC = () => {
                               ? "bg-blue-600 text-white hover:shadow-md"
                               : "bg-[var(--brand)] text-[var(--bg)] hover:shadow-md";
                             const primaryCtaShape =
-                              problem.has_guided_walkthrough
+                              problem.id && problem.has_guided_walkthrough
                                 ? "rounded-l-xl rounded-r-none"
                                 : "rounded-xl";
                             const delayClass =
@@ -655,7 +678,7 @@ const Dashboard: React.FC = () => {
                               "";
                             return (
                               <div
-                                key={problem.id}
+                                key={problemCardKey}
                                 data-tour={
                                   index === 0 ? "problem-card" : undefined
                                 }
@@ -669,7 +692,8 @@ const Dashboard: React.FC = () => {
                                           Recommended
                                         </span>
                                       )}
-                                      {problem.has_guided_walkthrough && (
+                                      {problem.id &&
+                                        problem.has_guided_walkthrough && (
                                         <span className="dashboard-walkthrough-chip inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full">
                                           <MdMenuBook
                                             className="h-3.5 w-3.5"
@@ -688,7 +712,7 @@ const Dashboard: React.FC = () => {
                                   <div className="flex items-start justify-between mb-4">
                                     <h3 className="text-lg font-bold text-theme group-hover:text-[var(--brand)] transition-colors duration-300 line-clamp-2 flex-1 pr-2">
                                       <Link
-                                        to={`/problems/${getProblemSlug(problem)}/`}
+                                        to={getProblemDetailsPath(problem)}
                                         className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand)]"
                                       >
                                         {problem.title}
@@ -731,7 +755,7 @@ const Dashboard: React.FC = () => {
 
                                   <div className="mt-auto grid grid-cols-[2fr_5fr] gap-2">
                                     <Link
-                                      to={`/problems/${getProblemSlug(problem)}/`}
+                                      to={getProblemDetailsPath(problem)}
                                       aria-label={`View problem details for ${problem.title}`}
                                       className="dashboard-secondary-cta inline-flex w-full items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
                                     >
@@ -745,31 +769,28 @@ const Dashboard: React.FC = () => {
                                       }
                                       className="relative flex min-w-0"
                                     >
-                                      <button
-                                        type="button"
-                                        onClick={(event) => {
+                                      <ProblemCardStartButton
+                                        problemId={problem.id}
+                                        title={problem.title}
+                                        hasAttempted={hasAttemptedProblem}
+                                        descriptionId={problemUnavailableId}
+                                        className={`${primaryCtaTone} ${primaryCtaShape}`}
+                                        onStart={(event) => {
+                                          if (!problem.id) return;
                                           event.stopPropagation();
                                           setOpenWalkthroughMenuId(null);
-                                          if (!problem.id) {
-                                            navigate(
-                                              `/problems/${getProblemSlug(problem)}/`,
-                                            );
-                                            return;
-                                          }
                                           if (!isAuth) {
+                                            setAuthReturnTo(
+                                              getProblemStartPath(problem)!,
+                                            );
                                             setShowAuthModal(true);
                                             return;
                                           }
-                                          navigate(`/playground/${problem.id}`);
+                                          navigate(getProblemStartPath(problem)!);
                                         }}
-                                        aria-label={`${primaryActionLabel} for ${problem.title}`}
-                                        className={`dashboard-primary-cta min-w-0 flex-1 cursor-pointer ${primaryCtaShape} px-2 py-3 text-sm font-semibold transition-all duration-300 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] ${primaryCtaTone}`}
-                                      >
-                                        <span className="whitespace-nowrap">
-                                          {primaryActionLabel}
-                                        </span>
-                                      </button>
-                                      {problem.has_guided_walkthrough && (
+                                      />
+                                      {problem.id &&
+                                        problem.has_guided_walkthrough && (
                                         <>
                                           <button
                                             ref={
@@ -811,18 +832,16 @@ const Dashboard: React.FC = () => {
                                               onClick={(event) => {
                                                 event.stopPropagation();
                                                 setOpenWalkthroughMenuId(null);
-                                                if (!problem.id) {
-                                                  navigate(
-                                                    `/problems/${getProblemSlug(problem)}/`,
-                                                  );
-                                                  return;
-                                                }
+                                                if (!problem.id) return;
                                                 if (!isAuth) {
+                                                  setAuthReturnTo(
+                                                    getProblemStartPath(problem, "guide")!,
+                                                  );
                                                   setShowAuthModal(true);
                                                   return;
                                                 }
                                                 navigate(
-                                                  `/playground/${problem.id}?tab=guide`,
+                                                  getProblemStartPath(problem, "guide")!,
                                                 );
                                               }}
                                               className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
@@ -846,6 +865,14 @@ const Dashboard: React.FC = () => {
                                       )}
                                     </div>
                                   </div>
+                                  {!problem.id && (
+                                    <p
+                                      id={problemUnavailableId}
+                                      className="mt-2 text-xs leading-5 text-muted"
+                                    >
+                                      A live challenge is unavailable right now. Use Details to read the guide or choose another problem.
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -894,16 +921,14 @@ const Dashboard: React.FC = () => {
       {showAuthModal && (
         <AuthModal
           isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-          onLogin={async (email, password) => {
-            await login({ email, password });
-          }}
-          onSignup={async (email, password, name) => {
-            await signup({ email, password, name });
-          }}
+          onClose={authActions.onCancel}
+          onLogin={authActions.onLogin}
+          onSignup={authActions.onSignup}
           onGoogleLogin={async (credential) => {
             await googleLogin(credential);
           }}
+          signupContext={authActions.signupContext}
+          googleReturnTo={authActions.googleReturnTo}
         />
       )}
     </>

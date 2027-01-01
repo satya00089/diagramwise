@@ -11,7 +11,6 @@ import {
   MdArrowBack,
   MdArrowForward,
   MdCheckCircleOutline,
-  MdPlayArrow,
   MdSignalCellularAlt,
   MdExpandMore,
 } from "react-icons/md";
@@ -24,13 +23,25 @@ import Seo from "../components/SEO";
 import ThemeSwitcher from "../components/ThemeSwitcher";
 import ProductHeader from "../components/ProductHeader";
 import { getProblemGuide } from "../data/problemGuides";
+import { lookupPublicProblem } from "../utils/publicProblemLookup";
 import type { ProblemGuide } from "../types/problemGuide";
 import { useAuth } from "../hooks/useAuth";
 import { getApiBaseUrl } from "../services/api";
 import type { SystemDesignProblem } from "../types/systemDesign";
-import { featuredProblems, getFeaturedProblem } from "../utils/problemSlug";
+import {
+  featuredProblems,
+  getFeaturedProblem,
+  getProblemStartPath,
+} from "../utils/problemSlug";
 import { buildProblemFaq } from "../utils/problemFaq.mjs";
 import { lazyWithRetry } from "../utils/lazyWithRetry";
+import { createProblemStartAuthActions } from "../utils/problemStartAuth";
+import { setSearchQuery } from "../store/slices/problemsSlice";
+import { useAppDispatch } from "../store/hooks";
+import {
+  ProblemStartAction,
+  ProblemStartSecondaryAction,
+} from "../components/ProblemStartAction";
 
 const PublicArchitectureCanvas = lazyWithRetry(
   () => import("../components/public-design/PublicArchitectureCanvas"),
@@ -178,11 +189,13 @@ const ProblemLandingSkeleton: React.FC = () => (
 const ProblemLanding: React.FC = () => {
   const { slug = "" } = useParams();
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const featured = getFeaturedProblem(slug) as PublicProblem | undefined;
   const [problem, setProblem] = useState<PublicProblem | undefined>(featured);
   const [guide, setGuide] = useState<ProblemGuide | null>(null);
   const [loading, setLoading] = useState(!featured);
   const [missing, setMissing] = useState(false);
+  const [detailState, setDetailState] = useState<"checking" | "available" | "unavailable">("checking");
   const [showAuthModal, setShowAuthModal] = useState(false);
   const { isAuthenticated, login, signup, googleLogin } = useAuth();
 
@@ -199,22 +212,26 @@ const ProblemLanding: React.FC = () => {
     );
 
     const loadProblem = async () => {
-      try {
-        const response = await fetch(
-          `${apiUrl}/api/v1/problem/slug/${encodeURIComponent(slug)}`,
-          {
-            signal: controller.signal,
-          },
-        );
-        if (!response.ok) throw new Error("Problem catalog unavailable");
-        const detail = (await response.json()) as SystemDesignProblem;
-
-        if (active) setProblem({ ...featured, ...detail, slug });
-      } catch {
-        if (active && !featured) setMissing(true);
-      } finally {
-        if (active) setLoading(false);
+      if (active) {
+        setProblem(featured);
+        setLoading(!featured);
+        setMissing(false);
+        setDetailState("checking");
       }
+      const result = await lookupPublicProblem(apiUrl, slug, {
+        signal: controller.signal,
+      });
+      if (!active || controller.signal.aborted) return;
+      if (result.problem) {
+        const nextProblem = { ...featured, ...result.problem, slug } as PublicProblem;
+        setProblem(nextProblem);
+        setDetailState(nextProblem.id ? "available" : "unavailable");
+      } else {
+        setProblem(featured);
+        setDetailState("unavailable");
+        if (!featured) setMissing(true);
+      }
+      setLoading(false);
     };
 
     void loadProblem();
@@ -276,16 +293,32 @@ const ProblemLanding: React.FC = () => {
   const pageDescription = `${problem.description} Work through the requirements, architecture trade-offs, and an interactive design review.`;
 
   const startProblem = () => {
-    if (!problem.id) {
-      navigate(`/problems/?q=${encodeURIComponent(problem.title)}`);
+    const target = getProblemStartPath(problem);
+    if (!target) {
+      dispatch(setSearchQuery(""));
+      navigate("/problems/");
       return;
     }
     if (!isAuthenticated) {
       setShowAuthModal(true);
       return;
     }
-    navigate(`/playground/${problem.id}`);
+    navigate(target);
   };
+  const problemTarget = getProblemStartPath(problem);
+  const authActions = createProblemStartAuthActions({
+    returnTo: problemTarget,
+    login: (email, password) => login({ email, password }),
+    signup: (email, password, name, context) =>
+      signup({
+        email,
+        password,
+        name,
+        verificationReturnUrl: context?.verificationReturnUrl,
+      }),
+    navigate,
+    close: () => setShowAuthModal(false),
+  });
 
   return (
     <>
@@ -373,18 +406,11 @@ const ProblemLanding: React.FC = () => {
                       </dd>
                     </div>
                   </dl>
-                  <button
-                    type="button"
-                    onClick={startProblem}
-                    className="problem-primary-cta mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
-                  >
-                    <MdPlayArrow className="text-xl" aria-hidden="true" /> Start
-                    designing
-                  </button>
-                  <p className="mt-3 text-center text-xs leading-5 text-muted">
-                    Read the brief first. Sign in only when you are ready to
-                    save and review your design.
-                  </p>
+                  <ProblemStartAction
+                    problemId={problem.id}
+                    detailState={detailState}
+                    onStart={startProblem}
+                  />
                 </aside>
               </div>
             </div>
@@ -421,6 +447,7 @@ const ProblemLanding: React.FC = () => {
                     constraints={constraints}
                     problemDescription={problem.description}
                     onPractice={startProblem}
+                    canStartProblem={Boolean(problem.id)}
                     problemSlug={slug}
                   />
                 ) : (
@@ -508,6 +535,7 @@ const ProblemLanding: React.FC = () => {
                             <PublicArchitectureCanvas
                               architecture={architecture}
                               onPractice={startProblem}
+                              canStartProblem={Boolean(problem.id)}
                             />
                           </Suspense>
                         </div>
@@ -559,13 +587,11 @@ const ProblemLanding: React.FC = () => {
                     record your assumptions, and request a structured review
                     when the design is ready.
                   </p>
-                  <button
-                    type="button"
-                    onClick={startProblem}
-                    className="problem-secondary-cta mt-6 inline-flex items-center gap-2 px-5 py-3 font-semibold transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
-                  >
-                    Start this challenge <MdArrowForward aria-hidden="true" />
-                  </button>
+                  <ProblemStartSecondaryAction
+                    problemId={problem.id}
+                    detailState={detailState}
+                    onStart={startProblem}
+                  />
                 </section>
                 {seoCopy.faqs.length > 0 && (
                   <section id="faq" aria-labelledby="faq-heading">
@@ -648,12 +674,12 @@ const ProblemLanding: React.FC = () => {
       {showAuthModal && (
         <AuthModal
           isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-          onLogin={(email, password) => login({ email, password })}
-          onSignup={(email, password, name) =>
-            signup({ email, password, name })
-          }
+          onClose={authActions.onCancel}
+          onLogin={authActions.onLogin}
+          onSignup={authActions.onSignup}
           onGoogleLogin={googleLogin}
+          signupContext={authActions.signupContext}
+          googleReturnTo={authActions.googleReturnTo}
         />
       )}
     </>
