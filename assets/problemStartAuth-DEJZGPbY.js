@@ -1,0 +1,1 @@
+const g=({returnTo:i,login:o,signup:a,navigate:c,close:e})=>({async onLogin(n,t){await o(n,t),i&&c(i)},onSignup(n,t,l,r){const s=r?.verificationReturnUrl??i;return a(n,t,l,{verificationReturnUrl:s})},onCancel(){e()},signupContext:i?{verificationReturnUrl:i}:void 0,googleReturnTo:i});export{g as c};
