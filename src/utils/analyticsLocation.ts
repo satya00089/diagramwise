@@ -13,9 +13,6 @@ const STATIC_ANALYTICS_ROUTES = new Set([
   "/diagrams",
   "/admin",
   "/profile",
-  "/verify-email",
-  "/auth",
-  "/auth/callback",
 ]);
 
 const DYNAMIC_ANALYTICS_ROUTES: Array<[RegExp, string]> = [
@@ -42,7 +39,12 @@ export const isSensitiveAuthRoute = (pathname: string): boolean =>
 
 export const getSafeAnalyticsRoute = (pathname: string): string => {
   const normalizedPath = normalizePathname(pathname);
-  if (STATIC_ANALYTICS_ROUTES.has(normalizedPath)) return normalizedPath;
+  if (
+    STATIC_ANALYTICS_ROUTES.has(normalizedPath) ||
+    isSensitiveAuthRoute(normalizedPath)
+  ) {
+    return normalizedPath;
+  }
 
   return (
     DYNAMIC_ANALYTICS_ROUTES.find(([pattern]) =>
@@ -57,4 +59,14 @@ export const getSafeAnalyticsLocation = (location: {
 }): { pageUrl: string; route: string } => {
   const route = getSafeAnalyticsRoute(location.pathname);
   return { pageUrl: `${location.origin}${route}`, route };
+};
+
+export const getSafeAnalyticsUrl = (value: string): string => {
+  try {
+    const url = new URL(value);
+    if (url.origin === "null") return "";
+    return `${url.origin}${getSafeAnalyticsRoute(url.pathname)}`;
+  } catch {
+    return "";
+  }
 };

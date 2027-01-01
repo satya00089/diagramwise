@@ -1,3 +1,5 @@
+// Keep this first so analytics policy runs before the app entry mounts.
+import "./analyticsBootstrapEntry";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
