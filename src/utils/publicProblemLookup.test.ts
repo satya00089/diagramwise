@@ -23,6 +23,17 @@ const response = (body: unknown, ok = true) =>
   ({ ok, json: async () => body }) as Response;
 
 describe("public problem catalog fallback", () => {
+  it.each([" foo ", "foo/bar", "foo?bar", "foo#bar"])(
+    "rejects unsafe requested slugs before network access: %s",
+    async (slug) => {
+      const fetcher = vi.fn();
+      await expect(
+        lookupPublicProblem("https://api.example", slug, { fetcher }),
+      ).resolves.toEqual({ source: "none" });
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
+
   it("recovers an exact canonical ID from the first catalog page after slug 500", async () => {
     const fetcher = vi
       .fn()
@@ -106,6 +117,9 @@ describe("public problem catalog fallback", () => {
     const malformedRecords = [
       problem({ tags: "messaging" }),
       problem({ slug: undefined }),
+      ...[" foo ", "foo/bar", "foo?bar", "foo#bar"].map((slug) =>
+        problem({ slug }),
+      ),
       problem({ id: "problem/123" }),
       problem({ id: "  " }),
     ];

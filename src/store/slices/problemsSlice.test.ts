@@ -43,7 +43,11 @@ describe("dedupeProblems", () => {
   });
 
   it("replaces a static slug fallback when the live API record omits slug", () => {
-    const fallback = problem({ id: "", title: "Notification System" });
+    const fallback = problem({
+      id: "",
+      slug: "notification-system",
+      title: "Notification System",
+    });
     const live = problem({
       id: "canonical-id",
       slug: undefined,
@@ -52,6 +56,39 @@ describe("dedupeProblems", () => {
 
     expect(dedupeProblems([fallback, live])).toEqual([live]);
   });
+
+  it("keeps a live record with a conflicting explicit slug separate from the curated fallback", () => {
+    const fallback = problem({
+      id: "",
+      slug: "notification-system",
+      title: "Notification System",
+    });
+    const live = problem({
+      id: "different-live-id",
+      slug: "notification-system-other",
+      title: "Notification System",
+    });
+
+    expect(dedupeProblems([fallback, live])).toEqual([fallback, live]);
+  });
+
+  it.each(["", " foo ", "foo/bar", "foo?bar", "foo#bar", null, 42])(
+    "does not dedupe a malformed explicit slug %s against the curated fallback",
+    (slug) => {
+      const fallback = problem({
+        id: "",
+        slug: "notification-system",
+        title: "Notification System",
+      });
+      const live = problem({
+        id: "different-live-id",
+        slug: slug as string,
+        title: "Notification System",
+      });
+
+      expect(dedupeProblems([fallback, live])).toEqual([fallback, live]);
+    },
+  );
 
   it("does not downgrade a live canonical record when a fallback appears later", () => {
     const live = problem({ id: "canonical-id" });

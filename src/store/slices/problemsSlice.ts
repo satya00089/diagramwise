@@ -11,7 +11,7 @@ import {
 import type { SystemDesignProblem } from "../../types/systemDesign";
 import { apiService, getApiBaseUrl } from "../../services/api";
 import featuredProblems from "../../data/featuredProblems.json";
-import { getProblemSlug } from "../../utils/problemSlug";
+import { getProblemSlug, isSafeProblemSlug } from "../../utils/problemSlug";
 
 interface ProblemsState {
   // All problems cache
@@ -41,6 +41,7 @@ export const dedupeProblems = (
   const unique: SystemDesignProblem[] = [];
   problems.forEach((problem) => {
     const canonicalSlug = getProblemSlug(problem);
+    const hasSafeCanonicalSlug = isSafeProblemSlug(canonicalSlug);
     if (problem.id) {
       const sameIdPosition = unique.findIndex(
         (candidate) => candidate.id && candidate.id === problem.id,
@@ -48,7 +49,10 @@ export const dedupeProblems = (
       if (sameIdPosition >= 0) return;
 
       const fallbackPosition = unique.findIndex(
-        (candidate) => !candidate.id && getProblemSlug(candidate) === canonicalSlug,
+        (candidate) =>
+          hasSafeCanonicalSlug &&
+          !candidate.id &&
+          getProblemSlug(candidate) === canonicalSlug,
       );
       if (fallbackPosition >= 0) {
         unique[fallbackPosition] = problem;
@@ -60,7 +64,8 @@ export const dedupeProblems = (
     }
 
     const sameCanonicalProblem = unique.some(
-      (candidate) => getProblemSlug(candidate) === canonicalSlug,
+      (candidate) =>
+        hasSafeCanonicalSlug && getProblemSlug(candidate) === canonicalSlug,
     );
     if (!sameCanonicalProblem) {
       unique.push(problem);

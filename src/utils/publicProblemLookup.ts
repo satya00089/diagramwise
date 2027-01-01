@@ -1,5 +1,6 @@
 import type { SystemDesignProblem } from "../types/systemDesign";
 import type { Requirement } from "../types/requirements";
+import { isSafeProblemSlug } from "./problemSlug";
 
 type PublicCatalogProblem = Partial<SystemDesignProblem> & {
   title: string;
@@ -55,8 +56,7 @@ const matchesSlug = (
 ): value is PublicCatalogProblem => {
   if (!isRecord(value)) return false;
   return (
-    typeof value.slug === "string" &&
-    value.slug.length > 0 &&
+    isSafeProblemSlug(value.slug) &&
     value.slug === slug &&
     typeof value.title === "string" &&
     value.title.trim().length > 0 &&
@@ -89,6 +89,8 @@ export async function lookupPublicProblem(
     fetcher?: typeof fetch;
   } = {},
 ): Promise<PublicProblemLookupResult> {
+  if (!isSafeProblemSlug(slug)) return { source: "none" };
+
   const controller = new AbortController();
   const fetcher = options.fetcher ?? fetch;
   const timeoutMs = options.timeoutMs ?? LOOKUP_TIMEOUT_MS;
