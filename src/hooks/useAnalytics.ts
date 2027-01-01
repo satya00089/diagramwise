@@ -1,5 +1,9 @@
 import { useRef, useEffect, useCallback } from "react";
 import { getApiBaseUrl } from "../services/api";
+import {
+  getSafeAnalyticsLocation,
+  isSensitiveAuthRoute,
+} from "../utils/analyticsLocation";
 
 declare global {
   interface Window {
@@ -147,12 +151,14 @@ export function useAnalytics({
   >(
     (event_name: ProductEventName, event_props?: Record<string, unknown>) => {
       if (!isEnabled) return;
+      const { pageUrl, route } = getSafeAnalyticsLocation(window.location);
+      const isAuthRoute = isSensitiveAuthRoute(window.location.pathname);
       const evt: AnalyticsEvent = {
         ts: Date.now(),
         event_name,
-        page_url: window.location.href,
-        route: window.location.pathname,
-        page_title: document.title,
+        page_url: pageUrl,
+        route,
+        page_title: isAuthRoute ? undefined : document.title,
         event_props,
       };
 

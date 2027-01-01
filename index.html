@@ -9,9 +9,88 @@
         globalThis.dataLayer.push(arguments);
       };
       globalThis.gtag("js", new Date());
-      globalThis.gtag("config", "G-GCKXSRDHMN");
+
+      function safeAnalyticsRoute(pathname) {
+        var path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+        var staticRoutes = [
+          "/",
+          "/landing-3d",
+          "/landing-backup",
+          "/problems",
+          "/system-design-interview",
+          "/system-design-practice",
+          "/ai-system-design-interview",
+          "/kubernetes-architecture",
+          "/about",
+          "/create-problem",
+          "/learning-paths",
+          "/diagrams",
+          "/admin",
+          "/profile",
+          "/verify-email",
+          "/auth",
+          "/auth/callback",
+        ];
+        if (staticRoutes.indexOf(path) !== -1) return path;
+
+        var dynamicRoutes = [
+          [/^\/problems\/[^/]+$/, "/problems/:slug"],
+          [/^\/learning-paths\/[^/]+$/, "/learning-paths/:slug"],
+          [/^\/challenges\/[^/]+$/, "/challenges/:id"],
+          [/^\/playground\/[^/]+$/, "/playground/:id"],
+          [/^\/public\/[^/]+$/, "/public/:id"],
+        ];
+        for (var i = 0; i < dynamicRoutes.length; i += 1) {
+          if (dynamicRoutes[i][0].test(path)) return dynamicRoutes[i][1];
+        }
+        return "/unknown";
+      }
+
+      function isSensitiveAuthRoute(pathname) {
+        var path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+        return (
+          ["/auth", "/auth/callback", "/verify-email"].indexOf(path) !== -1
+        );
+      }
+
+      function hasSensitiveAuthReferrer(referrer, origin) {
+        try {
+          var url = new URL(referrer);
+          return url.origin === origin && isSensitiveAuthRoute(url.pathname);
+        } catch (error) {
+          return false;
+        }
+      }
+
+      function safeAnalyticsUrl(value) {
+        try {
+          var url = new URL(value);
+          return url.origin + safeAnalyticsRoute(url.pathname);
+        } catch (error) {
+          return "";
+        }
+      }
+
+      globalThis.__diagramwiseSensitiveAuthPage = isSensitiveAuthRoute(
+        window.location.pathname,
+      ) || hasSensitiveAuthReferrer(document.referrer, window.location.origin);
+      if (!globalThis.__diagramwiseSensitiveAuthPage) {
+        var safePagePath = safeAnalyticsRoute(window.location.pathname);
+        globalThis.gtag("config", "G-GCKXSRDHMN", {
+          page_location: window.location.origin + safePagePath,
+          page_path: safePagePath,
+          page_referrer: document.referrer
+            ? safeAnalyticsUrl(document.referrer)
+            : "",
+        });
+      }
 
       window.addEventListener("load", function () {
+        if (
+          globalThis.__diagramwiseSensitiveAuthPage ||
+          isSensitiveAuthRoute(window.location.pathname)
+        )
+          return;
         var loaded = false;
         var fallbackId;
         var engagementEvents = ["pointerdown", "keydown", "scroll"];
@@ -23,6 +102,11 @@
           engagementEvents.forEach(function (eventName) {
             window.removeEventListener(eventName, loadGoogleAnalytics);
           });
+          if (
+            globalThis.__diagramwiseSensitiveAuthPage ||
+            isSensitiveAuthRoute(window.location.pathname)
+          )
+            return;
 
           var script = document.createElement("script");
           script.async = true;
@@ -43,7 +127,10 @@
 
     <!-- Microsoft Clarity -->
     <script>
-      if (window.location.hostname === "diagramwise.com") {
+      if (
+        window.location.hostname === "diagramwise.com" &&
+        !globalThis.__diagramwiseSensitiveAuthPage
+      ) {
         (function (c, l, a, r, i, t, y) {
           c[a] =
             c[a] ||
