@@ -47,6 +47,61 @@ describe("useAnalytics provider lifecycle", () => {
     ).toBe("https://api.example.com/api/v1/analytics/batch");
   });
 
+  it("omits synthetic activation URL values from queued first-party events", () => {
+    const sentinels = [
+      "synthetic-uid-1",
+      "synthetic-token-2",
+      "synthetic-continuation-3",
+    ];
+    const continuation = `https://mcp.example/oauth/continue?token=${sentinels[2]}`;
+    (window as unknown as { location: Location }).location = {
+      origin: "https://diagramwise.test",
+      pathname: "/verify-email",
+      href: `https://diagramwise.test/verify-email?uid=${sentinels[0]}&return_to=${encodeURIComponent(continuation)}#token=${sentinels[1]}`,
+    } as Location;
+
+    const { trackEvent, flush } = useAnalytics({ isEnabled: true });
+    trackEvent("account_signup_completed", { method: "password" });
+    flush();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const request = vi.mocked(fetch).mock.calls[0]?.[1];
+    const payload = JSON.parse(String(request?.body));
+    const serialized = JSON.stringify(payload);
+
+    for (const sentinel of sentinels) {
+      expect(serialized).not.toContain(sentinel);
+    }
+    expect(payload.events[0]).toMatchObject({
+      event_name: "account_signup_completed",
+      page_url: "https://diagramwise.test/verify-email",
+      route: "/verify-email",
+      event_props: { method: "password" },
+    });
+    expect(payload.events[0]).not.toHaveProperty("page_title");
+  });
+
+  it("preserves aggregate page-view behavior with a templated route", () => {
+    (window as unknown as { location: Location }).location = {
+      origin: "https://diagramwise.test",
+      pathname: "/problems/notification-system",
+      href: "https://diagramwise.test/problems/notification-system?q=private-search#section",
+    } as Location;
+
+    const { trackPageView, flush } = useAnalytics({ isEnabled: true });
+    trackPageView({ source: "navigation" });
+    flush();
+
+    const request = vi.mocked(fetch).mock.calls[0]?.[1];
+    const payload = JSON.parse(String(request?.body));
+    expect(payload.events[0]).toMatchObject({
+      event_name: "page_view",
+      page_url: "https://diagramwise.test/problems/:slug",
+      route: "/problems/:slug",
+      event_props: { source: "navigation" },
+    });
+  });
+
   it("does not queue a page-exit event for app-wide providers", () => {
     const providers = [
       useAnalytics({ isEnabled: true, trackTimeOnUnmount: false }),
