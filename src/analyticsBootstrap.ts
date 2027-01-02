@@ -112,7 +112,7 @@ export const initializeAnalytics = (
     return;
   }
 
-  targetWindow.clarity = targetWindow.clarity || createClarityStub();
+  targetWindow.clarity = targetWindow.clarity ?? createClarityStub();
   const script = targetDocument.createElement("script");
   script.async = true;
   script.src = "https://www.clarity.ms/tag/yjtbvqfw61";

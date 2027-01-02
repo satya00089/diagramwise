@@ -55,6 +55,21 @@ function createBrowser(href: string, referrer = "") {
   return { dispatch, document, insertedScripts, window };
 }
 
+function expectSensitiveProvidersBlocked(
+  browser: ReturnType<typeof createBrowser>,
+  events: string[],
+) {
+  events.forEach(browser.dispatch);
+
+  const targetWindow = browser.window as unknown as Window;
+  expect(targetWindow.__diagramwiseSensitiveAuthPage).toBe(true);
+  expect(targetWindow.dataLayer?.some((entry) => entry[0] === "config")).toBe(
+    false,
+  );
+  expect(browser.document.createElement).not.toHaveBeenCalled();
+  expect(browser.insertedScripts).toEqual([]);
+}
+
 describe("analytics bootstrap", () => {
   it("evaluates the shared bootstrap as the app entry's first dependency", () => {
     const bootstrapIndex = appEntry.indexOf(
@@ -105,19 +120,12 @@ describe("analytics bootstrap", () => {
     "/verify-email?uid=synthetic-uid-3&return_to=synthetic-return-4#token=synthetic-token-5",
   ])("does not initialize providers on direct auth route %s", (route) => {
     const browser = createBrowser(`https://diagramwise.com${route}`);
-    const targetWindow = browser.window as unknown as Window;
-
-    browser.dispatch("load");
-    browser.dispatch("pointerdown");
-    browser.dispatch("keydown");
-    browser.dispatch("scroll");
-
-    expect(targetWindow.__diagramwiseSensitiveAuthPage).toBe(true);
-    expect(targetWindow.dataLayer?.some((entry) => entry[0] === "config")).toBe(
-      false,
-    );
-    expect(browser.document.createElement).not.toHaveBeenCalled();
-    expect(browser.insertedScripts).toEqual([]);
+    expectSensitiveProvidersBlocked(browser, [
+      "load",
+      "pointerdown",
+      "keydown",
+      "scroll",
+    ]);
   });
 
   it("skips both providers when a public document has a sensitive same-origin auth referrer", () => {
@@ -125,35 +133,15 @@ describe("analytics bootstrap", () => {
       "https://diagramwise.com/",
       "https://diagramwise.com/Verify-Email/?uid=synthetic-referrer-uid#token=synthetic-referrer-token",
     );
-    const targetWindow = browser.window as unknown as Window;
-
-    browser.dispatch("load");
-    browser.dispatch("pointerdown");
-
-    expect(targetWindow.__diagramwiseSensitiveAuthPage).toBe(true);
-    expect(targetWindow.dataLayer?.some((entry) => entry[0] === "config")).toBe(
-      false,
-    );
-    expect(browser.document.createElement).not.toHaveBeenCalled();
-    expect(browser.insertedScripts).toEqual([]);
+    expectSensitiveProvidersBlocked(browser, ["load", "pointerdown"]);
   });
 
   it("keeps the initial auth-route exclusion latched if navigation changes before load", () => {
     const browser = createBrowser(
       "https://diagramwise.com/auth/?returnTo=%2Fdashboard&token=synthetic-latched-token",
     );
-    const targetWindow = browser.window as unknown as Window;
-
     browser.window.location = new URL("https://diagramwise.com/");
-    browser.dispatch("load");
-    browser.dispatch("pointerdown");
-
-    expect(targetWindow.__diagramwiseSensitiveAuthPage).toBe(true);
-    expect(targetWindow.dataLayer?.some((entry) => entry[0] === "config")).toBe(
-      false,
-    );
-    expect(browser.document.createElement).not.toHaveBeenCalled();
-    expect(browser.insertedScripts).toEqual([]);
+    expectSensitiveProvidersBlocked(browser, ["load", "pointerdown"]);
   });
 
   it("blocks a delayed Google load after navigation to an auth route", () => {
@@ -179,9 +167,6 @@ describe("analytics bootstrap", () => {
       "https://diagramwise.com/auth/?returnTo=%2Fdashboard&token=synthetic-latched-token",
     );
     browser.window.location = new URL("https://diagramwise.com/");
-    browser.dispatch("load");
-    browser.dispatch("pointerdown");
-
-    expect(browser.insertedScripts).toEqual([]);
+    expectSensitiveProvidersBlocked(browser, ["load", "pointerdown"]);
   });
 });
